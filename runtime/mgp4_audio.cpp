@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -63,17 +64,41 @@ namespace mgp4
             {"NU-Stream module", "NUSNDSTR.IRX"}, {"lgAud", "LGAUD.IRX"},
         };
 
+        // The module's name in its .iopmod section (type 0x70000080, name at +0x1a). A search of the bytes would find
+        // an imported library's name first (MTAPMAN imports sio2man).
+        std::string iopmodName(const std::vector<uint8_t> &e)
+        {
+            auto u32 = [&](size_t o) { uint32_t v = 0; if (o + 4 <= e.size()) std::memcpy(&v, e.data() + o, 4); return v; };
+            auto u16 = [&](size_t o) { uint16_t v = 0; if (o + 2 <= e.size()) std::memcpy(&v, e.data() + o, 2); return v; };
+            const uint32_t shoff = u32(0x20);
+            const uint16_t shentsize = u16(0x2e), shnum = u16(0x30);
+            for (uint32_t i = 0; shoff && i < shnum; ++i)
+            {
+                const size_t sh = shoff + size_t(i) * shentsize;
+                if (u32(sh + 4) != 0x70000080u)
+                    continue;
+                const size_t at = u32(sh + 16) + 0x1a;
+                std::string name;
+                for (size_t k = at; k < e.size() && e[k]; ++k)
+                    name.push_back(static_cast<char>(e[k]));
+                return name;
+            }
+            return {};
+        }
+
+        // The modules loaded so far, by .iopmod name, and the id each load returned (sceSifSearchModuleByName).
+        std::map<std::string, int32_t> g_loaded;
+
         std::string moduleAt(uint32_t address)
         {
             for (const SentImage &s : g_sent)
                 if (s.address == address)
+                {
+                    const std::string name = iopmodName(s.bytes);
                     for (const KnownModule &m : kModules)
-                    {
-                        const std::string name = m.iopmod;
-                        auto at = std::search(s.bytes.begin(), s.bytes.end(), name.begin(), name.end());
-                        if (at != s.bytes.end() && (at + name.size() == s.bytes.end() || *(at + name.size()) == 0))
+                        if (name == m.iopmod)
                             return m.file;
-                    }
+                }
             return {};
         }
 
@@ -113,6 +138,10 @@ namespace mgp4
             const auto arguments = readArguments(ram, ctx->r[6].uw[0], ctx->r[5].uw[0]);
             const std::string file = moduleAt(address);
             const int32_t result = file.empty() ? -1 : loadByName(file, arguments);
+            if (result >= 0)
+                for (const KnownModule &m : kModules)
+                    if (file == m.file)
+                        g_loaded[m.iopmod] = result;
             std::printf("[mgp4:iop] load buffer %x: %s -> %d\n", address, file.empty() ? "(not recognised)" : file.c_str(), result);
             ctx->r[2].ud[0] = static_cast<uint64_t>(static_cast<int64_t>(result));
             ctx->pc = ctx->r[31].uw[0];
@@ -128,6 +157,21 @@ namespace mgp4
                 const int32_t started = 0; // the module's start routine reports "resident"
                 std::memcpy(ram + resultAddress, &started, 4);
             }
+        }
+    }
+
+    namespace
+    {
+        // sceSifSearchModuleByName(name) (0x2b5ad8): the id a loaded module's load returned, else -1 (KE_ERROR: the
+        // loadfile service's "not found"). The game asks for one module after its loads (0x294d0c).
+        void searchModuleByName(uint8_t *ram, R5900Context *ctx, Runtime *)
+        {
+            const std::string name(reinterpret_cast<const char *>(ram + (ctx->r[4].uw[0] & 0x1ffffffu)));
+            const auto found = g_loaded.find(name);
+            const int32_t result = found == g_loaded.end() ? -1 : found->second;
+            std::printf("[mgp4:iop] search module \"%s\" -> %d\n", name.c_str(), result);
+            ctx->r[2].ud[0] = static_cast<uint64_t>(static_cast<int64_t>(result));
+            ctx->pc = ctx->r[31].uw[0];
         }
     }
 
@@ -156,6 +200,7 @@ namespace mgp4
     {
         r.registerFunction(0x2b5c08, loadModuleBuffer);      // sceSifLoadModuleBuffer
         r.registerFunction(0x2b5c28, loadStartModuleBuffer); // sceSifLoadStartModuleBuffer
+        r.registerFunction(0x2b5ad8, searchModuleByName);    // sceSifSearchModuleByName
     }
 
     void installAudio(bozo::libs::Libraries &libraries, uint8_t *)

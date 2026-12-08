@@ -1,3 +1,11 @@
 # Names read by hand in SLUS_211.59: name 0xADDR # evidence
 LoadExecPS2 0x2b6b20 # wrapper: SDK pre-exec clean-up 0x2b6990/0x2b6aa8, then j 0x2ac960 (addiu v1,zero,6; syscall)
 sceSifGetOtherData 0x2b0710 # 5 args (rd a0, src a1, dest a2, size a3, mode t0); _sceRpcGetPacket (0x2b03f8), src/dest/size at pkt+32/36/40, CreateSema unless mode&1 (no-wait); matched exact by the SDK 2.x references alone
+sceCdSearchFile 0x2a8e68 # 7 words: jal 0x2a8b68 with a2 = 0 (SDK 3.x: sceCdLayerSearchFile(fp, name, 0)); called with "\MOTOGP.DAT;1" at 0x100cec
+sceCdLayerSearchFile 0x2a8b68 # binds libcdvd's search-file server 0x80000597 (0x2a8c34), between PowerOffCB and _sceCd_ncmd_prechk as in CoD's map
+sceMtapInit 0x2a2c68 # binds libmtap's server 0x80000900 (0x2a2cbc), the only bind to it; MTAPMAN is the 2nd module loaded
+sceMtapPortOpen 0x2a2d88 # libmtap RPC 1 on the 0x80000900 client; called by the game at 0x279124 (TMB's libmtap: same order Init, PortOpen, PortClose, GetConnection, ChangeThreadPriority, GetModVersion)
+sceMtapPortClose 0x2a2df8 # libmtap RPC 2
+sceMtapGetConnection 0x2a2f48 # libmtap RPC 3; the game tail-jumps to it at 0x279148 after PortOpen
+sceMtapChangeThreadPriority 0x2a2fb8 # libmtap RPC 4
+sceMtapGetModVersion 0x2a3028 # libmtap RPC 5; called by sceMtapInit (0x2a2cd8) before it prints "[libmtap.a = %d.%d, mtapman.irx = %d.%d]"

@@ -21,6 +21,10 @@ namespace mgp4
     void installAudio(bozo::libs::Libraries &libraries, uint8_t *eeRam);
     // sceSifLoadModuleBuffer / sceSifLoadStartModuleBuffer: the module named from the bytes the game sent to IOP memory.
     void installModuleLoads(bozo::port::Registry &registry);
+    // The game's EE RPC servers the IOP modules call (runtime/mgp4_sif.cpp).
+    void installSif(bozo::port::Registry &registry);
+    // The game's movies, skipped until they play natively (runtime/mgp4_movie.cpp).
+    void installMovies(bozo::port::Registry &registry);
     // The port's save-state section: the IOP modules' host.
     void installState(bozo::state::Sections &sections);
 } // namespace mgp4

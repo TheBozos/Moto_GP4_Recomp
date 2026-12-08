@@ -1,4 +1,10 @@
-# Symbol map of SLUS_211.59: bozo_symbolmap.py match, 442 functions.
+# Symbol map of SLUS_211.59: bozo_symbolmap.py match, 450 functions.
+sceMtapInit 0x2a2c68
+sceMtapPortOpen 0x2a2d88
+sceMtapPortClose 0x2a2df8
+sceMtapGetConnection 0x2a2f48
+sceMtapChangeThreadPriority 0x2a2fb8
+sceMtapGetModVersion 0x2a3028
 sceGsResetGraph 0x2a3090
 sceGsResetPath 0x2a3230
 sceGsSetDefDBuff 0x2a3298
@@ -65,6 +71,8 @@ scePadSetWarningLevel 0x2a83a0
 _sceCd_cd_callback 0x2a85c8
 cdvd_exit 0x2a8978
 PowerOffCB 0x2a8af0
+sceCdLayerSearchFile 0x2a8b68
+sceCdSearchFile 0x2a8e68
 _sceCd_ncmd_prechk 0x2a8e88
 sceCdNcmdDiskReady 0x2a8fe0
 sceCdSync 0x2a9078
