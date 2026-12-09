@@ -27,6 +27,10 @@ namespace mgp4
     // A reboot of the game in this process (LoadExecPS2 of itself or of the network programs): every module's state as
     // at power-on, called before the host is taken down (the IOP modules' host belongs to its libraries).
     void resetForBoot();
+    // The route bot (mgp4_bot.cpp): its autopilot over the pad input (MGP4_BOT) and the per-frame state trace
+    // (MGP4_TRACE_STATE), installed at each boot; traceState at each frame end.
+    void installBot(bozo::libs::Libraries &libraries, const uint8_t *ram);
+    void traceState(uint64_t frame, const uint8_t *ram);
     // The game's EE RPC servers made native services (save states).
     void serializeSif(bozo::state::Archive &a, bozo::libs::Libraries &libraries);
     // The game's movies, played natively (runtime/mgp4_movie.cpp).

@@ -328,3 +328,36 @@ MIPS disassembler: REA has no MIPS lane on Windows), `irx.py` (IRX import/export
 - Tools: the runner's frame print gives `wall=` (host ms per 60 frames). `MGP4_SAMPLE=FILE` (`MGP4_SAMPLE_FROM=frame`)
   samples the game's thread every millisecond; `python tools/mgp4_sample_report.py FILE build/bozo/mgp4-headless.exe`
   names the functions (MSYS2's nm on the PATH).
+
+## Route bot (started 2026-12-09)
+
+`scripts/route_time_trial.sh`: headless, from boot to a Time Trial at Phakisa (the route in its header), the out-lap
+from the pit exit ridden by an autopilot across the timing line (the timer starts at about frame 6100), to frame 6200.
+It writes the race state at every frame and compares it with the last good run's (`tools/mgp4_route_compare.py`):
+the runner is deterministic, so two runs agree on every frame and a change to the port shows at the first frame that
+differs. Checkpoint pictures come from a second, windowed (hidden) run.
+
+What the bot reads (found by comparing RAM dumps):
+- The riders: 21 of 0x7d0 bytes, the player first; each one's position (x, y, z floats, y up) at 0x4555e0 + 0x7d0 n.
+  A copy of the player's at 0x450190 (4 units ahead). The player's speed in km/h (float): 0x687cc8.
+- Two words differ between the player and every CPU rider (rider + -0x50: 1 / 2, + -0x4c: 2 / 1); writing the CPU's
+  values to the player's (and those of four other such fields) does not hand the bike to the CPU.
+
+The runner's tools for it (runtime/mgp4_bot.cpp, runtime/mgp4_main.cpp):
+- `MGP4_TRACE_STATE=FILE` (`MGP4_TRACE_RIDER=n`): a line a frame: the player's position and speed, rider n's
+  position, an FNV-1a hash of the riders' array.
+- `MGP4_BOT=LINE` (`MGP4_BOT_FROM=frame`, `MGP4_BOT_LOG=1`): from that frame, Cross (throttle), Square (brake) and the
+  left stick come from an autopilot; the pad script's other buttons pass. It steers by pure pursuit along LINE (the
+  point 10 + 25 v units ahead, v in units a frame, heading from the last frame's movement; the stick 320 a radian)
+  and keeps to a limit from the line's bend (10 sqrt(radius) km/h, 15 to 260, less 2 km/h a unit of braking ahead).
+- `MGP4_POKE=addr=value[@from-to],...`: a word of RAM written at frame ends (test cheats).
+- The line: `tools/mgp4_route_line.py` takes one lap of a CPU rider's positions from an Arcade race's trace (CPU
+  rider 2, from frame 8600: 1597 points, 1928 units, 7500 frames at Easy). Made from the player's disc in the out
+  dir, not kept in the repository.
+
+Not done: a whole lap. At the top of the start straight the line turns hard left (a near-square bend at (4, -108));
+the bike, at 25-40 km/h, runs a few units wide into the pit entry there, and the game takes it down the pit lane at a
+steady 28 km/h, the stick ignored. The game's trail image (the purple line of RD S-Yamada's lap) keeps right there. The
+CPU riders crawl through that place and a stretch of the banking after it on every lap (0.04-0.2 units a frame), so
+their line there may not be the racing line; the trail image's own points (RAM, or the file it is read from) were not
+found yet. The HUD minimap is a schematic: it does not match the world's shape.

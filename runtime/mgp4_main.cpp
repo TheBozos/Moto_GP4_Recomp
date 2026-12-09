@@ -277,6 +277,37 @@ int main(int argc, char **argv)
                     last[k] = v;
                 }
             }
+            // MGP4_POKE=<addr>=<value>[@<from>-<to>][,...]: a test cheat for the route bot, a 32-bit word (hex) of the
+            // game's RAM written at each frame end from `from` to `to` (decimal frames; every frame without them).
+            struct Poke
+            {
+                uint32_t addr, value;
+                uint64_t from, to;
+            };
+            static const std::vector<Poke> pokes = []
+            {
+                std::vector<Poke> out;
+                if (const char *s = std::getenv("MGP4_POKE"))
+                    for (char *end = nullptr; *s; s = *end ? end + 1 : end)
+                    {
+                        Poke p{static_cast<uint32_t>(std::strtoul(s, &end, 16)) & 0x1fffffcu, 0, 0, ~0ull};
+                        if (*end == '=')
+                            p.value = static_cast<uint32_t>(std::strtoul(end + 1, &end, 16));
+                        if (*end == '@')
+                        {
+                            p.from = std::strtoull(end + 1, &end, 10);
+                            if (*end == '-')
+                                p.to = std::strtoull(end + 1, &end, 10);
+                        }
+                        while (*end && *end != ',')
+                            ++end;
+                        out.push_back(p);
+                    }
+                return out;
+            }();
+            for (const Poke &p : pokes)
+                if (f >= p.from && f <= p.to)
+                    std::memcpy(d.runtime().memory.ram() + p.addr, &p.value, 4);
 #ifdef MGP4_WITH_WINDOW
             // The game's Screen Type (Options, Screen): 16:9 draws the race anamorphic, for a TV that stretches it. The
             // settings routine (0x1b230c) copies the option to 0x430b6c, which the race camera reads (0x232fe8,
@@ -297,6 +328,7 @@ int main(int argc, char **argv)
 #ifdef _WIN32
             g_sampleFrame = f;
 #endif
+            mgp4::traceState(f, d.runtime().memory.ram());
             if (f % 60 == 0)
             {
                 // Wall time per 60 frames: the host's cost for the game's work (headless), or with the window's pacing.
@@ -314,6 +346,7 @@ int main(int argc, char **argv)
         if (window)
             host.onStateMessage = [](bool, const std::string &message) { bozo::app::notify(message); };
 #endif
+        mgp4::installBot(host.libraries(), d.runtime().memory.ram()); // (MGP4_BOT, MGP4_TRACE_STATE: mgp4_bot.cpp)
         host.onAudio = [&](uint64_t, const int16_t *pcm, size_t count)
         {
             if (recording.isOpen())
