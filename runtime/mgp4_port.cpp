@@ -38,7 +38,8 @@ namespace mgp4
         // LoadExecPS2(path, argc, argv) (0x2b6b20: the SDK's clean-up 0x2b6990 / 0x2b6aa8, then syscall 6). The front end
         // calls it to run NET.ELF (argv {"1"}), NETGUI2.ELF (argv {"cdrom0:\SLUS_211.59", "2"}) or itself again (argv
         // {"2"}): docs/RECOMP_NOTES.md. Online play is out of scope and the other programs are never translated: the
-        // request goes to the host (the runner ends the run and says so). Answered -1 if the host returns.
+        // request goes to the host, which stops this boot and boots the game again (runtime/mgp4_main.cpp). Answered -1 until
+        // the stop.
         void loadExecPS2(uint8_t *ram, R5900Context *ctx, Runtime *)
         {
             const std::string path = guestString(ram, ctx->r[4].uw[0]);

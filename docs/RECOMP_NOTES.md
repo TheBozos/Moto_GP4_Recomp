@@ -38,11 +38,19 @@ by `cmake/bozo_engine_fetch.cmake` (the TMB/Shinobido scheme); `-DBOZO_ENGINE_DI
     to come back to.
   - `NET.ELF` carries the same strings (`cdrom0:\SLUS_211.59`, `cdrom0:\NET.ELF`, `cdrom0:\NETGUI2.ELF`): the two game builds
     hand over to each other, with argv `"1"`/`"2"` saying where they come from (the reading of `argv` at boot: to find).
-- **Engine:** syscalls 6/7 are not in the engine's table ("a number outside the table faults with the number",
-  `BozoEngine/docs/specs/kernel.md`); only the PS1 target switches programs. Plan: online is out of scope, so the port
-  answers `0x2b6b20` natively. A request for `NET.ELF`/`NETGUI2.ELF` must not leave the game: the menu entries that lead there
-  are to be found (the tables at `0x5651d0` and around) and made to fail gracefully (an "unavailable" answer or the entry
-  greyed), rather than the exec. A request for `SLUS_211.59` itself (a restart) can be a native reset. Never translate `NET.ELF`.
+- `NET.ELF` (6 MB) is the whole game built with online play; `NETGUI2.ELF` is the network settings. Neither is
+  translated (online is out of scope).
+- The game's `main` (0x100238 -> 0x100118, called by crt0 with the SetupThread args block at 0x5a8740) reads only
+  `argc >= 2 && argv[1][0] == '1'` and gives that flag to 0x1004c0. The returns to the game pass `"2"`, so coming back
+  is a plain boot: BozoEngine's SetupThread leaving argc at 0 gives the same.
+- **Port:** 0x2b6b20 is answered natively (runtime/mgp4_port.cpp). A LoadExecPS2 of `SLUS_211.59`, `NET.ELF` or
+  `NETGUI2.ELF` boots the game again in the same process (runtime/mgp4_main.cpp: a new FreeHost, EE and registry per
+  boot; `mgp4::resetForBoot` first puts the GS reader, VU1, the IOP modules' host, the EE servers and the movie player
+  back to power-on). The window stays and says "Online play is not available". `MGP4_NO_REBOOT=1` ends the run
+  instead. Checked: Internet (`NET.ELF`, argv `"1"`) and Network Configuration (`NETGUI2.ELF`, argv
+  `"cdrom0:\SLUS_211.59" "2"`) both boot the game again; after the second, the race route plays from the boot to a race.
+  Pad scripts count frames from each boot. In-memory cards (test runs) are new after a reboot; a played game's cards are
+  on disk.
 
 ## IOP side
 
@@ -135,9 +143,9 @@ Walked with pad scripts from a state saved on the main menu (`--load-state`; `--
   scenery with sky painted in its textures stays lit, in steps. The sky is a mesh added by the frame's alpha (ALPHA
   0x58, FBMSK on alpha) after the scenery, then an alpha-only sprite resets the alpha. Not compared with a console.
 - Internet and Network Configuration ask to save, then the game shuts its systems down (state function 0x180740, in
-  the table at 0x5651a8) and calls LoadExecPS2 NET.ELF (or NETGUI2.ELF): the port ends the run there. Out of scope;
-  coming back as the console would (NET.ELF fails without an adapter and runs `SLUS_211.59` again with argv "2")
-  needs a reboot of the game with arguments, which BozoEngine does not have.
+  the table at 0x5651a8) and calls LoadExecPS2 NET.ELF (or NETGUI2.ELF): the game boots again (see LoadExecPS2 above).
+- The title's idle demo drops to 40-55 fps in places in a hidden run (heavy 3D: up to 13,000 primitives a frame), on a
+  cold boot as after a reboot.
 
 ## Save states (checked 2026-12-09)
 

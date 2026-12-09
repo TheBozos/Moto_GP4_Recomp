@@ -1417,6 +1417,33 @@ namespace mgp4::gs
                         static_cast<unsigned long long>(g_counts.uploadsSkipped), static_cast<unsigned long long>(g_counts.uploadsRestored), static_cast<unsigned long long>(g_counts.skipped));
         g_counts = Counts{};
     }
+    void reset()
+    {
+        std::fill(g_mem.begin(), g_mem.end(), 0u);
+        g_pageGeneration.fill(0);
+        g_generation = 1;
+        g_s = {};
+        g_image = {};
+        g_screenWidth = 640.0f;
+        g_screenHeight = 224.0f;
+        g_depthMax = 4294967295.0f;
+        g_screenFbps.clear();
+        g_targetFbps.clear();
+        g_targetInfo.clear();
+        g_lastFbp = 0;
+        g_frame = 0;
+        g_offsets.clear();
+        g_textures.clear();
+        g_transfers.clear();
+        g_queue.clear();
+        g_batch.vertices.clear();
+        g_batch.texture.reset();
+        g_batch.key = ~0ull;
+        g_fixAlpha = -1;
+        g_inFrame = false;
+        g_onceRun = false;
+    }
+
     void serialize(bozo::state::Archive &a)
     {
         using bozo::state::io;

@@ -9,10 +9,14 @@
 #include "mgp4_functions.h"
 #include "mgp4_port.h"
 #include <algorithm>
+#include <atomic>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <memory>
+#include <mutex>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -119,65 +123,27 @@ int main(int argc, char **argv)
     // MGP4_STALL_FIELDS=<n>: fields with no frame end before a run is stopped as stalled (debugging long loads).
     if (const char *v = std::getenv("MGP4_STALL_FIELDS"))
         options.stallFields = static_cast<uint32_t>(std::strtoul(v, nullptr, 0));
-    bozo::host::FreeHost host(options);
-    bozo::ee::Dispatcher d(host);
-    mgp4::installAudio(host.libraries(), d.runtime().memory.ram());
-    mgp4::installDrawing(host.libraries(), d.runtime().memory.ram());
-    d.setFunctions(mgp4_function_table, mgp4_function_count, mgp4_resume_table, mgp4_resume_count);
-    bozo::port::Registry registry;
-    std::string execRequest;
-    mgp4::PortHost portHost;
-    portHost.exec = [&](const std::string &path)
+    // One boot of the game: its host, EE and overrides. LoadExecPS2 of the game itself or of the network programs
+    // (NET.ELF, the game built with online play, and NETGUI2.ELF, the network settings: never translated, online is out
+    // of scope) boots the game again in this process, as the console comes back to it when they hand over: the game's
+    // main reads only argv[1] == "1", which neither return passes (docs/RECOMP_NOTES.md).
+    struct Session
     {
-        execRequest = path;
-        host.requestStop();
+        bozo::host::FreeHost host;
+        bozo::ee::Dispatcher d;
+        bozo::port::Registry registry;
+        explicit Session(const bozo::host::FreeOptions &o) : host(o), d(host) {}
     };
-    mgp4::install(d.runtime(), registry, host.libraries(), std::move(portHost));
-    mgp4::installState(*host.stateSections());
-    std::string error;
-    if (!host.setUp(d, mgp4_external_table, mgp4_external_count, &registry, error))
-    {
-        std::fprintf(stderr, "%s\n", error.c_str());
-        return 2;
-    }
+    std::unique_ptr<Session> session;
+    std::mutex sessionMutex;
+    std::atomic<bool> stopping{false};
+    std::string execRequest;
+    uint32_t boots = 0;
 
     bozo::app::FramePacer pacer;
     pacer.setPaced(window);
     // MGP4_THREADS_AT=<frame>: every thread's state and pc at that frame (where a loop spins).
     const uint64_t threadsAt = std::getenv("MGP4_THREADS_AT") ? std::strtoull(std::getenv("MGP4_THREADS_AT"), nullptr, 0) : 0;
-    host.onFrame = [&](uint64_t f, const R5900Context *ctx)
-    {
-        if (threadsAt && f == threadsAt)
-            for (const auto &[id, t] : d.kernel().threads())
-                std::printf("[mgp4:threads] %d state=%u wait=%u object=%u entry=%x pc=%x %s\n", id, unsigned(t->state),
-                            t->waitReason, t->waitObject, t->entry, t->frames.empty() ? 0 : t->frames.front()->ctx.pc,
-                            host.functionAt(t->frames.empty() ? 0 : t->frames.front()->ctx.pc).c_str());
-        // MGP4_WATCH=<addr>[,<addr>...]: a 32-bit word of the game's RAM each, logged when it changes (at frame ends).
-        static const std::vector<uint32_t> watch = []
-        {
-            std::vector<uint32_t> out;
-            if (const char *s = std::getenv("MGP4_WATCH"))
-                for (char *end = nullptr; *s; s = *end ? end + 1 : end)
-                    out.push_back(static_cast<uint32_t>(std::strtoul(s, &end, 16)) & 0x1fffffcu);
-            return out;
-        }();
-        if (!watch.empty())
-        {
-            static std::vector<uint32_t> last(watch.size(), 0xdeadbeefu);
-            const uint8_t *ram = d.runtime().memory.ram();
-            for (size_t k = 0; k < watch.size(); ++k)
-            {
-                uint32_t v;
-                std::memcpy(&v, ram + watch[k], 4);
-                if (v != last[k])
-                    std::printf("[mgp4:watch] frame %llu %06x = %08x\n", (unsigned long long)f, watch[k], v);
-                last[k] = v;
-            }
-        }
-        pacer.frameEnd();
-        if (f % 60 == 0)
-            std::printf("[mgp4] frame=%llu pc=%x cycles=%llu\n", (unsigned long long)f, ctx->pc, (unsigned long long)d.now());
-    };
     bozo::audio::WavWriter recording;
     if (!wav.empty() && !recording.open(wav))
     {
@@ -188,65 +154,168 @@ int main(int argc, char **argv)
     bozo::app::DevicePad devices;
     bozo::app::AudioOptions audioOptions;
     bozo::app::AudioDevice audio(audioOptions);
-    if (window && options.padScript.empty())
-        host.libraries().pad.input = &devices;
 #endif
-    host.onAudio = [&](uint64_t, const int16_t *pcm, size_t count)
+
+    // Builds the next boot's host (the previous one, if any, taken down first). False when the set-up fails.
+    auto boot = [&]() -> bool
     {
-        if (recording.isOpen())
-            recording.write(pcm, count);
+        std::lock_guard lock(sessionMutex);
+        if (session)
+        {
+            mgp4::resetForBoot();
+            session.reset();
+            // A reboot starts from the disc: no state to load or save again.
+            options.loadState.clear();
+            options.loadStateFrame = 0;
+            options.saveState.clear();
+        }
+        session = std::make_unique<Session>(options);
+        auto &host = session->host;
+        auto &d = session->d;
+        mgp4::installAudio(host.libraries(), d.runtime().memory.ram());
+        mgp4::installDrawing(host.libraries(), d.runtime().memory.ram());
+        d.setFunctions(mgp4_function_table, mgp4_function_count, mgp4_resume_table, mgp4_resume_count);
+        mgp4::PortHost portHost;
+        portHost.exec = [&host, &execRequest](const std::string &path)
+        {
+            execRequest = path;
+            host.requestStop();
+        };
+        mgp4::install(d.runtime(), session->registry, host.libraries(), std::move(portHost));
+        mgp4::installState(*host.stateSections());
+        std::string error;
+        if (!host.setUp(d, mgp4_external_table, mgp4_external_count, &session->registry, error))
+        {
+            std::fprintf(stderr, "%s\n", error.c_str());
+            return false;
+        }
+        host.onFrame = [&host, &d, &pacer, threadsAt](uint64_t f, const R5900Context *ctx)
+        {
+            if (threadsAt && f == threadsAt)
+                for (const auto &[id, t] : d.kernel().threads())
+                    std::printf("[mgp4:threads] %d state=%u wait=%u object=%u entry=%x pc=%x %s\n", id, unsigned(t->state),
+                                t->waitReason, t->waitObject, t->entry, t->frames.empty() ? 0 : t->frames.front()->ctx.pc,
+                                host.functionAt(t->frames.empty() ? 0 : t->frames.front()->ctx.pc).c_str());
+            // MGP4_WATCH=<addr>[,<addr>...]: a 32-bit word of the game's RAM each, logged when it changes (at frame ends).
+            static const std::vector<uint32_t> watch = []
+            {
+                std::vector<uint32_t> out;
+                if (const char *s = std::getenv("MGP4_WATCH"))
+                    for (char *end = nullptr; *s; s = *end ? end + 1 : end)
+                        out.push_back(static_cast<uint32_t>(std::strtoul(s, &end, 16)) & 0x1fffffcu);
+                return out;
+            }();
+            if (!watch.empty())
+            {
+                static std::vector<uint32_t> last(watch.size(), 0xdeadbeefu);
+                const uint8_t *ram = d.runtime().memory.ram();
+                for (size_t k = 0; k < watch.size(); ++k)
+                {
+                    uint32_t v;
+                    std::memcpy(&v, ram + watch[k], 4);
+                    if (v != last[k])
+                        std::printf("[mgp4:watch] frame %llu %06x = %08x\n", (unsigned long long)f, watch[k], v);
+                    last[k] = v;
+                }
+            }
+            pacer.frameEnd();
+            if (f % 60 == 0)
+                std::printf("[mgp4] frame=%llu pc=%x cycles=%llu\n", (unsigned long long)f, ctx->pc, (unsigned long long)d.now());
+        };
 #ifdef MGP4_WITH_WINDOW
-        if (window && !windowOptions.hidden)
-            audio.push(pcm, count);
+        if (window && options.padScript.empty())
+            host.libraries().pad.input = &devices;
+        if (window)
+            host.onStateMessage = [](bool, const std::string &message) { bozo::app::notify(message); };
 #endif
+        host.onAudio = [&](uint64_t, const int16_t *pcm, size_t count)
+        {
+            if (recording.isOpen())
+                recording.write(pcm, count);
+#ifdef MGP4_WITH_WINDOW
+            if (window && !windowOptions.hidden)
+                audio.push(pcm, count);
+#endif
+        };
+        ++boots;
+        return true;
     };
+    if (!boot())
+        return 2;
+
+    // The programs a LoadExecPS2 may name that boot the game again.
+    auto rebootsGame = [](std::string path)
+    {
+        for (char &c : path)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        return path.find("SLUS_211.59") != std::string::npos || path.find("NET.ELF") != std::string::npos ||
+               path.find("NETGUI2.ELF") != std::string::npos;
+    };
+
     auto run = [&]()
     {
 #ifdef MGP4_WITH_WINDOW
         if (window && !windowOptions.hidden)
             audio.open();
 #endif
-        uint64_t frames = 0;
-        try
+        for (;;)
         {
-            frames = host.run();
-        }
-        catch (const std::exception &e)
-        {
-            std::fprintf(stderr, "[mgp4] native failure: %s\n", e.what());
-            return 1;
-        }
-        if (!dumpRam.empty())
-            if (FILE *f = std::fopen(dumpRam.c_str(), "wb"))
+            auto &host = session->host;
+            auto &d = session->d;
+            uint64_t frames = 0;
+            try
             {
-                std::fwrite(d.runtime().memory.ram(), 1, bozo::kFlatBytes, f);
-                std::fclose(f);
+                frames = host.run();
             }
-        std::printf("[mgp4] frames=%llu end=%s\n", (unsigned long long)frames,
-                    execRequest.empty() ? host.endReason().c_str() : ("LoadExecPS2 " + execRequest).c_str());
-        const auto &stats = host.stats();
-        std::printf("[mgp4] compatibility: %llu register accesses, %llu unknown; %llu native VU0 calls\n",
-                    (unsigned long long)stats.ioAccesses, (unsigned long long)stats.ioUnknown,
-                    (unsigned long long)stats.vu0Calls);
-        std::printf("[mgp4] calls: %llu kernel, %llu library, %llu port overrides\n", (unsigned long long)stats.kernelCalls,
-                    (unsigned long long)stats.libraryCalls, (unsigned long long)stats.overrideCalls);
-        for (const auto &[name, count] : stats.unanswered)
-            std::printf("[mgp4:unanswered] %10llu %s\n", (unsigned long long)count, name.c_str());
-        if (std::getenv("MGP4_CALL_STATS"))
-        {
-            std::vector<std::pair<uint64_t, std::string>> byName;
-            for (const auto &[name, count] : stats.libraryByName)
-                byName.emplace_back(count, name);
-            std::sort(byName.rbegin(), byName.rend());
-            for (const auto &[count, name] : byName)
-                std::printf("[mgp4:lib] %10llu %s\n", (unsigned long long)count, name.c_str());
-            for (const auto &[address, count] : host.overrideCalls())
-                std::printf("[mgp4:override] %10llu %08x\n", (unsigned long long)count, address);
+            catch (const std::exception &e)
+            {
+                std::fprintf(stderr, "[mgp4] native failure: %s\n", e.what());
+                return 1;
+            }
+            if (!dumpRam.empty())
+                if (FILE *f = std::fopen(dumpRam.c_str(), "wb"))
+                {
+                    std::fwrite(d.runtime().memory.ram(), 1, bozo::kFlatBytes, f);
+                    std::fclose(f);
+                }
+            std::printf("[mgp4] frames=%llu end=%s\n", (unsigned long long)frames,
+                        execRequest.empty() ? host.endReason().c_str() : ("LoadExecPS2 " + execRequest).c_str());
+            const auto &stats = host.stats();
+            std::printf("[mgp4] compatibility: %llu register accesses, %llu unknown; %llu native VU0 calls\n",
+                        (unsigned long long)stats.ioAccesses, (unsigned long long)stats.ioUnknown,
+                        (unsigned long long)stats.vu0Calls);
+            std::printf("[mgp4] calls: %llu kernel, %llu library, %llu port overrides\n", (unsigned long long)stats.kernelCalls,
+                        (unsigned long long)stats.libraryCalls, (unsigned long long)stats.overrideCalls);
+            for (const auto &[name, count] : stats.unanswered)
+                std::printf("[mgp4:unanswered] %10llu %s\n", (unsigned long long)count, name.c_str());
+            if (std::getenv("MGP4_CALL_STATS"))
+            {
+                std::vector<std::pair<uint64_t, std::string>> byName;
+                for (const auto &[name, count] : stats.libraryByName)
+                    byName.emplace_back(count, name);
+                std::sort(byName.rbegin(), byName.rend());
+                for (const auto &[count, name] : byName)
+                    std::printf("[mgp4:lib] %10llu %s\n", (unsigned long long)count, name.c_str());
+                for (const auto &[address, count] : host.overrideCalls())
+                    std::printf("[mgp4:override] %10llu %08x\n", (unsigned long long)count, address);
+            }
+            for (const auto &[site, counts] : stats.ioSites)
+                std::printf("[mgp4:io] pc=%08x address=%08x reads=%llu writes=%llu %s\n", site.first, site.second,
+                            (unsigned long long)counts[0], (unsigned long long)counts[1], host.functionAt(site.first).c_str());
+            // MGP4_NO_REBOOT=1: a LoadExecPS2 ends the run, as before (study).
+            if (execRequest.empty() || stopping || !rebootsGame(execRequest) || std::getenv("MGP4_NO_REBOOT"))
+                return host.endReason().rfind("FAULT:", 0) == 0 ? 1 : 0;
+            const bool online = execRequest.find("NET") != std::string::npos;
+            std::printf("[mgp4] reboot %u: %s; the game boots again\n", boots,
+                        online ? "online play is not available" : "the game runs itself again");
+#ifdef MGP4_WITH_WINDOW
+            if (window && online)
+                bozo::app::notify("Online play is not available: the game starts again");
+#endif
+            execRequest.clear();
+            if (!boot())
+                return 2;
         }
-        for (const auto &[site, counts] : stats.ioSites)
-            std::printf("[mgp4:io] pc=%08x address=%08x reads=%llu writes=%llu %s\n", site.first, site.second,
-                        (unsigned long long)counts[0], (unsigned long long)counts[1], host.functionAt(site.first).c_str());
-        return host.endReason().rfind("FAULT:", 0) == 0 ? 1 : 0;
     };
     int result;
 #ifdef MGP4_WITH_WINDOW
@@ -267,11 +336,27 @@ int main(int argc, char **argv)
         windowOptions.videoSettings = true;
         bozo::app::Game game;
         game.run = run;
-        game.stop = [&] { host.requestStop(); };
-        game.framesEnded = [&] { return host.framesEnded(); };
-        game.saveState = [&](int slot) { host.requestSave(bozo::app::stateSlotPath(slot)); };
-        game.loadState = [&](int slot) { host.requestLoad(bozo::app::stateSlotPath(slot)); };
-        host.onStateMessage = [](bool, const std::string &message) { bozo::app::notify(message); };
+        game.stop = [&]
+        {
+            stopping = true;
+            std::lock_guard lock(sessionMutex);
+            session->host.requestStop();
+        };
+        game.framesEnded = [&]
+        {
+            std::lock_guard lock(sessionMutex);
+            return session->host.framesEnded();
+        };
+        game.saveState = [&](int slot)
+        {
+            std::lock_guard lock(sessionMutex);
+            session->host.requestSave(bozo::app::stateSlotPath(slot));
+        };
+        game.loadState = [&](int slot)
+        {
+            std::lock_guard lock(sessionMutex);
+            session->host.requestLoad(bozo::app::stateSlotPath(slot));
+        };
         result = bozo::app::runWindow(windowOptions, game, &devices);
     }
     else

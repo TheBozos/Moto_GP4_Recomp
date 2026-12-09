@@ -165,6 +165,8 @@ namespace mgp4::vu1
     void frameStats(uint64_t &calls, uint64_t &kicks, uint64_t &unknown);
     // VU1's and VIF1's state in save states.
     void state(bozo::state::Archive &a);
+    // A reboot of the game: VU1 and VIF1 as at power-on.
+    void reset();
     // MGP4_VU1_STATS=1: a line per frame (programs run, unknown, kicks).
     void report(uint64_t frame);
 } // namespace mgp4::vu1

@@ -23,4 +23,6 @@ namespace mgp4::gs
     uint64_t frame();
     // A save state's part: the GS's memory and registers, the screens learnt. The texture cache is rebuilt on load.
     void serialize(bozo::state::Archive &a);
+    // A reboot of the game (LoadExecPS2 of itself or of the network programs): the GS as at power-on.
+    void reset();
 }

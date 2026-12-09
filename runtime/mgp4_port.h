@@ -23,6 +23,10 @@ namespace mgp4
     void installModuleLoads(bozo::port::Registry &registry);
     // The game's EE RPC servers the IOP modules call (runtime/mgp4_sif.cpp).
     void installSif(bozo::port::Registry &registry);
+    void resetSif();
+    // A reboot of the game in this process (LoadExecPS2 of itself or of the network programs): every module's state as
+    // at power-on, called before the host is taken down (the IOP modules' host belongs to its libraries).
+    void resetForBoot();
     // The game's EE RPC servers made native services (save states).
     void serializeSif(bozo::state::Archive &a, bozo::libs::Libraries &libraries);
     // The game's movies, played natively (runtime/mgp4_movie.cpp).

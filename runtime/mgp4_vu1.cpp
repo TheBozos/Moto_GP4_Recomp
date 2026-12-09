@@ -369,6 +369,14 @@ namespace mgp4::vu1
         g_calls = g_kicks = g_unknown = 0;
     }
 
+    void reset()
+    {
+        g_vu = {};
+        g_ctx = R5900Context{};
+        g_byPc.clear();
+        g_byPcGeneration = 0;
+    }
+
     void state(bozo::state::Archive &a)
     {
         bozo::state::pod(a, g_vu);

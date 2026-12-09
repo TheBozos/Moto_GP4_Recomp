@@ -205,6 +205,19 @@ namespace mgp4
         r.registerFunction(0x2b5ad8, searchModuleByName);    // sceSifSearchModuleByName
     }
 
+    void resetForBoot()
+    {
+        // The IOP modules' host goes first: it belongs to the libraries of the host being taken down.
+        sound.reset();
+        g_libraries = nullptr;
+        g_sent.clear();
+        g_loaded.clear();
+        resetSif();
+        closeMovieForLoad();
+        gs::reset();
+        vu1::reset();
+    }
+
     void installAudio(bozo::libs::Libraries &libraries, uint8_t *)
     {
         sound = std::make_unique<bozo::native::irx::CompiledLibraries>(libraries, kMgp4AudioHeapStart);

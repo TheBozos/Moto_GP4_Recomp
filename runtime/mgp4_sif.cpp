@@ -182,6 +182,13 @@ namespace mgp4
         g_deferredSignals.clear();
     }
 
+    void resetSif()
+    {
+        g_servers.clear();
+        g_handlerDepth = 0;
+        g_deferredSignals.clear();
+    }
+
     void installSif(bozo::port::Registry &r)
     {
         r.registerFunction(0x2b0e90, sifRegisterRpc); // sceSifRegisterRpc (a literal: tools/mgp4_overrides_list.py reads it)
