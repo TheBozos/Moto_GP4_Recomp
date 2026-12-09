@@ -32,9 +32,19 @@ if(NOT EXISTS "${BOZO_ENGINE_DIR}/CMakeLists.txt")
   message(FATAL_ERROR "No BozoEngine at ${BOZO_ENGINE_DIR}")
 endif()
 option(MGP4_WINDOW "Build the SDL3 native game window (motogp4) next to mgp4-headless" ON)
+option(MGP4_GUI_SUBSYSTEM "motogp4.exe without a console window (the release's build, tools/mgp4_build.py)" OFF)
 set(BOZO_APP ${MGP4_WINDOW} CACHE BOOL "" FORCE)
 set(BOZO_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
-set(BOZO_REQUIRE_FFMPEG OFF CACHE BOOL "The movies need native decoding (not wired up yet)")
+# The movies' decoder (BozoEngine's libmpeg: FFmpeg's MPEG-2 video, runtime/mgp4_movie.cpp): a minimal static FFmpeg in
+# MGP4_FFMPEG_ROOT when there is one (the release's build kit), handed to BozoEngine as BOZO_FFMPEG_ROOT. Without it the
+# system's FFmpeg through pkg-config (MSYS2's: its DLLs beside the game); without any, the movies are skipped. The
+# release's build requires it (tools/mgp4_build.py: -DBOZO_REQUIRE_FFMPEG=ON).
+set(BOZO_REQUIRE_FFMPEG OFF CACHE BOOL "Fail configuration without native movie decoding")
+set(MGP4_FFMPEG_ROOT "" CACHE PATH "Minimal static FFmpeg (include/, lib/: the build kit's)")
+if(MGP4_FFMPEG_ROOT AND EXISTS "${MGP4_FFMPEG_ROOT}/lib/libavcodec.a")
+  set(BOZO_FFMPEG_ROOT "${MGP4_FFMPEG_ROOT}" CACHE PATH "FFmpeg folder (include/, lib/) for libmpeg's decoder" FORCE)
+  message(STATUS "MotoGP 4: the movies' FFmpeg from ${MGP4_FFMPEG_ROOT} (static, MPEG-2 only)")
+endif()
 add_subdirectory("${BOZO_ENGINE_DIR}" BozoEngine)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
@@ -167,6 +177,10 @@ if(MGP4_WINDOW)
   target_include_directories(motogp4 PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${mgp4_audio_gen})
   add_dependencies(motogp4 mgp4_native_audio)
   target_compile_definitions(motogp4 PRIVATE MGP4_WITH_WINDOW ${mgp4_defs})
+  if(MGP4_GUI_SUBSYSTEM)
+    # The release's build (tools/mgp4_build.py): no console window (the launcher starts it).
+    set_target_properties(motogp4 PROPERTIES WIN32_EXECUTABLE TRUE)
+  endif()
   if(WIN32)
     # The window's icon (docs/branding/make_logo.py), the UTF-8 manifest and the version information.
     enable_language(RC)

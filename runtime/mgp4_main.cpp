@@ -87,6 +87,45 @@ namespace
 } // namespace
 #endif
 
+namespace
+{
+    // The folder of this executable ("" when unknown).
+    std::filesystem::path executableFolder()
+    {
+#ifdef _WIN32
+        std::wstring buffer(32768, L'\0');
+        const DWORD n = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (n == 0 || n >= buffer.size())
+            return {};
+        buffer.resize(n);
+        return std::filesystem::path(buffer).parent_path();
+#else
+        std::error_code ec;
+        const std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", ec);
+        return ec ? std::filesystem::path() : self.parent_path();
+#endif
+    }
+
+    // A game folder staged by tools/mgp4_build.py (the release's launcher builds it on the player's PC) holds what the
+    // build's absolute paths name in a developer's tree: the prepared ELF (mgp4.elf), the symbol map (mgp4_symbols.txt)
+    // and the disc image (disc.iso) beside the executable. Each is taken from there when present, so the folder can be
+    // moved; --elf, --iso and --symbols still come first. Only a folder the stage step made (it writes mgp4_build.json):
+    // a developer's build folder is left as it is. (YuGiOh_The_Duelists_Of_The_Roses_Recomp's and Shinobido's scheme.)
+    void useStagedFolder(bozo::host::FreeOptions &options)
+    {
+        const std::filesystem::path here = executableFolder();
+        std::error_code ec;
+        if (here.empty() || !std::filesystem::exists(here / "mgp4_build.json", ec))
+            return;
+        if (std::filesystem::exists(here / "mgp4.elf", ec))
+            options.elf = (here / "mgp4.elf").string();
+        if (std::filesystem::exists(here / "disc.iso", ec))
+            options.iso = (here / "disc.iso").string();
+        if (std::filesystem::exists(here / "mgp4_symbols.txt", ec))
+            options.symbolMap = (here / "mgp4_symbols.txt").string();
+    }
+} // namespace
+
 int main(int argc, char **argv)
 {
     bozo::host::FreeOptions options;
@@ -103,6 +142,7 @@ int main(int argc, char **argv)
     options.elf = MGP4_DEFAULT_ELF;
     options.iso = MGP4_DEFAULT_ISO;
     options.symbolMap = MGP4_SYMBOL_MAP;
+    useStagedFolder(options); // (a release's game folder: mgp4.elf, disc.iso and mgp4_symbols.txt beside it)
     options.frames = window ? 0 : 600;
     options.printGameOutput = true;
     // The IOP modules advance while no frame ends (a boot that waits on an RPC server before its first frame).
@@ -123,6 +163,8 @@ int main(int argc, char **argv)
             options.elf = argv[++i];
         else if (a == "--iso" && i + 1 < argc)
             options.iso = argv[++i];
+        else if (a == "--symbols" && i + 1 < argc)
+            options.symbolMap = argv[++i];
         else if (a == "--wav" && i + 1 < argc)
             wav = argv[++i];
         else if (a == "--headless")
@@ -157,7 +199,7 @@ int main(int argc, char **argv)
 #endif
         else
         {
-            std::fprintf(stderr, "Usage: motogp4 [--frames N] [--headless] [--elf FILE] [--iso FILE] [--card-dir DIR]\n"
+            std::fprintf(stderr, "Usage: motogp4 [--frames N] [--headless] [--elf FILE] [--iso FILE] [--symbols FILE] [--card-dir DIR]\n"
                                  "               [--pad-script FILE [--pad-script2 FILE]] [--wav FILE] [--profile-io] [--quiet] [--mute]\n"
                                  "               [--dump-ram FILE] [--load-state FILE [--load-state-at N]] [--save-state FILE --save-state-at N]\n"
                                  "               [--fullscreen] [--no-vsync] [--hidden] [--capture-dir DIR --capture-frame N]\n");

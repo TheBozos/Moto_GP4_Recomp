@@ -46,7 +46,29 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Online (Internet, Network Configuration) | ❌ out of scope; choosing them restarts the game, as a console without a network adapter comes back |
 | Memory-card saves (kept in `%APPDATA%\Moto_GP4_Recomp`) | ✅ |
 | Save states (F5 / F7, kept in `%APPDATA%\Moto_GP4_Recomp\states`) | ✅ |
+| Player release zip (`tools/make_release.py`: the code, the pinned BozoEngine, the offline build kit, the launcher; 137.5 MB, `--verify-zip` clean): unzipped, the bundled kit builds the game from the disc in 309 s (16 threads), and the staged `motogp4.exe`, moved away from its build folder, plays the logos and the intro movie | ✅ 0.1.0 made and checked locally, not published yet |
+| MotoGP 4 Launcher (`launcher/`): `--self-check` refuses a file of zeros and accepts the disc; its window (Play, Settings, Maintenance) not yet clicked through by hand | ✅ self-check only |
+| `tools/apply_update.py`: a release zip installed over an installed and built release (build/ and game/ kept, files in use set aside), the game rebuilt and played the same | ✅ locally, from a zip file (not yet from a GitHub download); files the update does not change are left as they are, so the rebuild after it compiles only what changed (the same zip again: 0.4 s) |
 | Linux build | ⏳ |
+
+## Play it (the release)
+
+1. Download `Moto_GP4_Recomp-<version>-bozo.zip` from the
+   [releases](https://github.com/TheBozos/Moto_GP4_Recomp/releases) and check its SHA-256 against the release page
+   (`Get-FileHash` in PowerShell).
+2. Unzip it anywhere except Program Files (about 10 GB free) and start **MotoGP 4 Launcher.exe**.
+3. Select your disc image of the North American release (`SLUS-21159`: a .iso, or a .bin with its .cue), **Prepare
+   the game** (once: the game is built on your PC from your disc with the bundled tools, offline), then **Play**.
+
+Nothing of the game is in the download. Saves (the memory cards) and settings stay in `%APPDATA%\Moto_GP4_Recomp`.
+The launcher offers updates (`tools/apply_update.py` installs them over the release folder; the game is then rebuilt).
+[RecompLauncher](https://recomplauncher.com) can install the download too (`recomplauncher.json`).
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
+Without the launcher, from the unzipped folder: `kit\python\python.exe -I -X utf8 source\tools\mgp4_build.py --disc
+<your image> --out build --game game`, then `game\Play MotoGP 4.cmd`. The release is made by `tools/make_release.py`
+(the committed source, the pinned BozoEngine release, an offline build kit from `tools/make_build_kit.py`, the
+launcher in `launcher/`); see [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md).
 
 ## Building
 

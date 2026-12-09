@@ -363,3 +363,63 @@ The runner's tools for it (runtime/mgp4_bot.cpp, runtime/mgp4_main.cpp):
 - The lines (`tools/mgp4_route_line.py`), made from the player's disc in the out dir, not kept in the repository: the
   CPU riders' (an Arcade race, CPU rider 2 from frame 8600), which takes the bike from the pit exit across the timing
   line; then the trail image's (`--trail`, from a RAM dump at frame 6700 of that run), which the lap is ridden on.
+
+## The player release (2026-12-09)
+
+YuGiOh_The_Duelists_Of_The_Roses_Recomp's scheme (from Shinobido_WOTN_Recomp, TMB_Recomp and Onimusha_Recomp), adapted:
+
+- `Moto_GP4_Recomp-<version>-bozo.zip` (`tools/make_release.py`): the committed source (`git archive`: only committed
+  files count), the pinned BozoEngine release (its `docs/` left out), an offline build kit (`tools/make_build_kit.py`:
+  GCC, CMake and Ninja from pinned MSYS2 packages, `tools/build_kit_packages.json`; an embeddable Python; the SDL3 and
+  Dear ImGui sources; a static FFmpeg with the MPEG-2 decoder only), MotoGP 4 Launcher, the licences, `README.txt`,
+  `CHANGELOG.md` and `recomplauncher.json`. The kit's format and pins are DotR's unchanged, so a kit made for another
+  BozoEngine port fits (`check_kit_pins`). Nothing of the game: the zip is audited for ELF, IRX, ISO9660 content, the
+  disc's file types (.dat, .bin, .img, .cnf...) and disc file names. `source/release_files.txt` lists the source's files.
+- `tools/mgp4_build.py`, the build driver: verify (the image's boot executable is `SLUS_211.59`, SHA-1 checked; .iso,
+  or .bin/.cue through the engine's disc reader), extract (only what the build reads: `SLUS_211.59`, `SYSTEM.CNF` and
+  `MODULES/NUFILE.IRX`, `NUSOUND.IRX`, `NUSNDSTR.IRX`, 5 files, 5 MB; no overlays, no disc patches), configure, tools,
+  recompile, compile (`motogp4` only), stage. The same steps as `scripts/extract_iso.sh` and `scripts/build_runtime.sh`,
+  resumable, with the line protocol the launcher and RecompLauncher read (`--progress-lines`). The staged folder holds
+  `motogp4.exe`, `mgp4.elf` (CMake's prepared image, `mgp4_prep/mgp4.elf`), `mgp4_symbols.txt`, `disc.iso` (a hard
+  link to the player's image on the same drive, else a copy), `mgp4_build.json`, `Play MotoGP 4.cmd` and
+  `built_from.ini` / `built_<version>.ini`. Before configure it runs `tools/fresh_mtimes.py` (Recomp_Tools' portkit,
+  copied) with `--root <release>/source --listing release_files.txt --state <out>/source_times.json --clamp <kit>
+  --track <kit>/deps --built-marker <out>/build/build.ninja`: an unzipped release's file times never leave ninja
+  looping or skipping a changed file.
+- `runtime/mgp4_main.cpp`: a folder with `mgp4_build.json` takes `mgp4.elf`, `disc.iso` and `mgp4_symbols.txt` from
+  beside the exe (the folder can move); `--symbols FILE`. A developer's build (no `mgp4_build.json`) is unchanged.
+- CMake: `MGP4_GUI_SUBSYSTEM` (no console, the release's build), `MGP4_FFMPEG_ROOT` (the kit's static FFmpeg, handed to
+  the engine as `BOZO_FFMPEG_ROOT`; without it the system's through pkg-config, as before). The movies need FFmpeg
+  (`runtime/mgp4_movie.cpp` decodes with BozoEngine's MPEG-2 decoder), so the release's build requires it
+  (`-DBOZO_REQUIRE_FFMPEG=ON`); a developer's build still configures without.
+- The launcher (`launcher/`, a CMake project of its own): Duelists Launcher without its Mods tab (no disc patches here):
+  Play, Settings, Maintenance; English and French; the update check and Update button (`tools/apply_update.py`).
+  BozoEngine 0.7.49 moved the PNG writer the selftest uses to `runtime/render/png_write.cpp`.
+- `recomplauncher.json`: the disc checked by `SLUS_211.59` and `SLUS-21159`; the dump this port is made with, 1,239,285,760
+  bytes, CRC-32 6064a63d (MD5 9355597580c5b091661cd8c49cad39da, SHA-1 d9bb4666d57a86ddbba6ab985ea0e12e8a55c843; not
+  compared with Redump yet).
+
+Checked (0.1.0, made from a local test commit, not published):
+- The kit: Shinobido_WOTN_Recomp's (`kit_version` 2, made 2026-12-01: GCC 16.2.0, FFmpeg 9.0.2, Python 3.14.10) matches
+  every pin; no kit was built. `make_release.py --version 0.1.0 --kit <kit>`: 137 s (the launcher 90 s, the zip 43 s),
+  137.5 MB, 8459 entries, 454 MB unpacked; `--verify-zip` clean; no machine path in the source but examples.
+- Unzipped: the launcher's `--self-check` refuses a file of zeros ("not an ISO9660 disc image") and accepts the disc;
+  `tools/check_toolchain.py` compiles and runs its probe with the kit alone.
+- The kit's Python running `tools/mgp4_build.py` as the launcher does, from the disc: 309 s (verify and extract 0, configure
+  73, tools 10, recompile 1, compile 225, stage 0.2), `motogp4.exe` 58.8 MB with no DLL beside it (FFmpeg static),
+  `disc.iso` a hard link. The work folder 349 MB, the game folder 1.3 GB of which 1.2 GB is the linked disc image.
+- The staged game, hidden: frame 1100 is the copyright and logo screen; moved to another folder with the build folder
+  out of reach, it plays the intro movie (frames 2000 and 2600: the staff credits over the movie). `--mute` stalls at
+  boot (frame 2, sceSifBindRpc: the compiled IOP modules advance only with the sound, as noted above), so the checks
+  run hidden without `--mute` (a hidden window opens no audio device).
+- Update: a second zip (the same version, a later commit) installed by the kit's Python running
+  `tools/apply_update.py` over the built install: 16 s, build/ and game/ kept, the files in use (the kit's Python)
+  set aside as `.mgp4-old` and deleted at the launcher's next start. `mgp4_build.py` again: `fresh_mtimes.py` restored
+  2065 of the 2070 tracked files' times and dated the 5 changed ones now, but the whole game was compiled again (297
+  s): apply_update rewrote every file of the kit too, so the compiler's own file times changed (the toolchain key and
+  every header), as in DotR (its 0.1.0 -> 0.1.1 update rebuilt everything too). apply_update now leaves a file whose
+  contents are the same untouched, its time too: the same zip installed again over the built install kept 7873 of
+  7874 files (the one replaced: apply_update.py itself), and mgp4_build.py then skipped to an up-to-date compile (0.4
+  s). The rebuilt game (before the fix) draws frames 1100 and 2000 byte-identical to the first build's; a third run with nothing changed skips every step (1 s).
+- Not checked: the launcher's window by hand (its buttons, the progress screen), the update downloaded from GitHub
+  (no release published), a .bin/.cue image, a non-ASCII install path, Linux.

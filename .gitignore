@@ -36,3 +36,12 @@ user/
 # The pinned engine release, fetched by cmake/bozo_engine_fetch.cmake
 BozoEngine/
 .BozoEngine-unpack/
+
+# The release flow's output, should it land in the tree: tools/mgp4_build.py's default work folder, a build kit or an
+# update beside the code, the stamps tools/make_release.py writes into a release's source (make_release's --out must
+# be outside the repository or under build/)
+/mgp4_build/
+/kit/
+/update/
+/release.ini
+/release_files.txt

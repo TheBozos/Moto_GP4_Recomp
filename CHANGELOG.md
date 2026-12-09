@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes for players. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-09
+
+The first release: MotoGP 4 (USA, SLUS-21159) as a native PC game, built on your PC from your own disc by **MotoGP 4 Launcher**. Nothing of the game is in the download.
+
+### Added
+- **The game, natively on PC**: the game's code recompiled, its own sound modules (NUFILE, NUSOUND, NUSNDSTR) recompiled, its 3D drawn by BozoEngine's renderer (the VU microprograms translated when the game is built).
+- The boot, the intro movie with its sound and the circuit previews, the title screen and its idle demo, the menus, Single Player and Arcade races, Season, Time Trial, Challenge, Training, Paddock and split-screen VS, the Options (save / load, rider data, controller layouts, screen, sound).
+- Screen Type 16:9 (Options, Screen): the window turns 16:9 while it is set, as a widescreen TV would.
+- The window's settings (F2): display mode, render scale, anti-aliasing, texture smoothing, controls, save states (F5 / F7). A pad or the keyboard, analog sticks and pressure-sensitive buttons.
+- The game's own saves (its memory cards) kept in `%APPDATA%\Moto_GP4_Recomp`.
+- **MotoGP 4 Launcher**: checks your disc image (.iso, or .bin with its .cue) against the North American release, prepares the game with the bundled build kit (offline: no MSYS2, git or Python to install), starts it, offers updates. English and French.
+- RecompLauncher support: the release carries a `recomplauncher.json` (the disc checked by its executable and serial, the video settings, the memory cards backed up).
+
+### Known limits
+- Online play (Internet, Network Configuration) is out of scope: choosing it starts the game again, as a console without a network adapter does.
+- Some effects are still missing in races. Rumble has not been felt on a real pad yet.
+- The races and modes were checked by scripted test runs (a route bot rides a Time Trial lap) and short sessions, not by a full playthrough with a controller.
+- Windows only (Linux later).
