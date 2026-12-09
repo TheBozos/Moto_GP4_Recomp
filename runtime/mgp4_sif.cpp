@@ -142,6 +142,13 @@ namespace mgp4
                 ctx->pc = ra;
                 return;
             }
+            // The memory card monitor (thread entry 0x295000) checks both card ports over and over while card checks
+            // are on, unlocking its state (semaphore at gp-32144) after each one (here, ra 0x2950f0). On the PS2 each
+            // check is sceMcGetInfo and sceMcSync, a round trip to the IOP of a few milliseconds that lets the other
+            // threads and the vblank in; natively they finish in the call, the loop takes no time, and the main thread
+            // waits for a vblank that never comes. Each check is given the round trip's time: 4 ms.
+            if (ra == 0x2950f0u)
+                bozo::port::accountCycles(rt, ctx, bozo::port::kEeClockHz / 250);
             SignalSema_0x2acd40(ram, ctx, rt); // the game's own stub: its kernel call (and the switch it makes)
             ctx->pc = ra;
         }

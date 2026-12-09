@@ -105,6 +105,7 @@ int main(int argc, char **argv)
     bozo::host::FreeHost host(options);
     bozo::ee::Dispatcher d(host);
     mgp4::installAudio(host.libraries(), d.runtime().memory.ram());
+    mgp4::installDrawing(host.libraries(), d.runtime().memory.ram());
     d.setFunctions(mgp4_function_table, mgp4_function_count, mgp4_resume_table, mgp4_resume_count);
     bozo::port::Registry registry;
     std::string execRequest;
@@ -222,6 +223,8 @@ int main(int argc, char **argv)
             std::sort(byName.rbegin(), byName.rend());
             for (const auto &[count, name] : byName)
                 std::printf("[mgp4:lib] %10llu %s\n", (unsigned long long)count, name.c_str());
+            for (const auto &[address, count] : host.overrideCalls())
+                std::printf("[mgp4:override] %10llu %08x\n", (unsigned long long)count, address);
         }
         for (const auto &[site, counts] : stats.ioSites)
             std::printf("[mgp4:io] pc=%08x address=%08x reads=%llu writes=%llu %s\n", site.first, site.second,

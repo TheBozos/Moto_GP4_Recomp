@@ -4,6 +4,7 @@
 // call reaches the port's function. Native instruction sites: each `case 0x...u: // native site` is replaced by the
 // handler, inline.
 #include "mgp4_port.h"
+#include "mgp4_gs.h"
 #include "mgp4_functions.h"
 #include "bozo/ee/dispatcher.h"
 
@@ -78,6 +79,39 @@ namespace mgp4
         // SCECdComplete). (CoD:WaW's port, the same SDK.)
         void cdDiskReadyNew(uint8_t *, R5900Context *ctx, Runtime *) { returnValue(ctx, 2); }
 
+        // The game's wait for the next field (0x260efc, a virtual of its main loops): its main loop paces itself on the
+        // semaphore its sync-V callback (0x260d98) signals and never calls sceGsSyncV there. The engine's frame ends at
+        // that semaphore's wait (WaitSema from 0x260f4c, returning to 0x260f54), then the game's wait runs. (Not at
+        // 0x260efc's entry: a thread that blocks there goes on in the generated code, not through the override again.)
+        void waitSema(uint8_t *ram, R5900Context *ctx, Runtime *rt)
+        {
+            if (ctx->r[31].uw[0] == 0x260f54u)
+            {
+                static uint64_t frames = 0;
+                mgp4::gs::nextFrame();
+                mgp4::gs::report(++frames);
+                bozo::port::frameEnd(rt, ctx);
+            }
+            WaitSema_0x2acd60(ram, ctx, rt); // the game's own stub: its kernel call (and the switch it makes)
+        }
+
+        // The "temp texture from GS" save (0x278f80, object {u32 buffer, u16 base block at +4, s32 pages at +8}): the
+        // pages from the base read back 64 pixels wide (sbw 1, PSMCT32), 60 pages per sceGsExecStoreImage, with the
+        // DMA locked around it. Natively the reader's copy of the GS's memory is read: no transfer, no lock.
+        void saveGsPages(uint8_t *ram, R5900Context *ctx, Runtime *)
+        {
+            const uint32_t obj = ctx->r[4].uw[0] & 0x1ffffffu;
+            uint32_t buffer, pages;
+            uint16_t base;
+            std::memcpy(&buffer, ram + obj, 4);
+            std::memcpy(&base, ram + obj + 4, 2);
+            std::memcpy(&pages, ram + obj + 8, 4);
+            if (static_cast<int32_t>(pages) > 0 && buffer && (buffer & 0x1ffffffu) + pages * 8192u <= 0x2000000u)
+                mgp4::gs::storeImage(base, 1, 0, 0, 64, pages * 32,
+                                     reinterpret_cast<uint32_t *>(ram + (buffer & 0x1ffffffu)));
+            ctx->pc = ctx->r[31].uw[0];
+        }
+
         // The renderer's DMA packets (0x267030..: a packet object, its chain at +4) go out on VIF1 or GIF; each channel's
         // DMAC handler (0x2671dc / 0x267230 / 0x267284) takes the channel's pending packet (0x517db0 + 4 x channel),
         // clears it and completes it (0x266e04: the busy words the renderer polls, 0x267a54, cleared). For VIF1 the
@@ -86,15 +120,6 @@ namespace mgp4
         // handler has already run, found no packet, and the packet would stay busy for ever. Its transfer being done,
         // the packet is completed here as the handler would have (the previous pending one kept at 0x517dc4 as 0x30e4b0
         // keeps it).
-        // The game's wait for the next field (0x260efc, reached through a pointer): its main loop paces itself on the
-        // semaphore its sync-V callback (0x260d98) signals and never calls sceGsSyncV there, so the engine's frame ends
-        // here, then the game's wait runs.
-        void waitField(uint8_t *ram, R5900Context *ctx, Runtime *rt)
-        {
-            bozo::port::frameEnd(rt, ctx);
-            func_0x260efc(ram, ctx, rt);
-        }
-
         void gifPacketPending(uint8_t *ram, R5900Context *ctx, Runtime *rt)
         {
             const uint32_t ra = ctx->r[31].uw[0];
@@ -112,12 +137,14 @@ namespace mgp4
         installModuleLoads(r);
         installSif(r);
         installMovies(r);
+        installVu0(r);
         r.registerFunction(0x2b6b20, loadExecPS2); // LoadExecPS2 (the SDK wrapper; syscall 6 is not in the engine)
         r.registerFunction(0x2a9890, cdDiskReadyNew); // libcdvd 3.1's new sceCdDiskReady
         r.registerFunction(0x2a9ab0, cdRead);      // sceCdRead: the archive reader's loop (0x100d20) ends
         // The main loop (0x260f00) waits on a semaphore the game's sync-V callback (0x260d98) signals each field.
         r.syncVCallbackAtVblank();
-        r.registerFunction(0x30e4b0, gifPacketPending);
-        r.registerFunction(0x260efc, waitField);        // the main loop's wait for the next field: the frame ends // a GIF packet made pending after its kick: completed
+        r.registerFunction(0x30e4b0, gifPacketPending); // a GIF packet made pending after its kick: completed
+        r.registerFunction(0x278f80, saveGsPages);      // the GS pages saved for a temp texture: from the reader's memory
+        r.registerFunction(0x2acd60, waitSema);         // WaitSema: the field wait's ends the frame
     }
 } // namespace mgp4

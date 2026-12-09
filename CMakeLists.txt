@@ -122,7 +122,19 @@ add_library(mgp4_audio_code OBJECT ${mgp4_audio_code})
 target_link_libraries(mgp4_audio_code PRIVATE bozo_runtime_headers)
 target_compile_options(mgp4_audio_code PRIVATE -O1 -w)
 
-set(mgp4_runtime_sources ${mgp4_port_sources} $<TARGET_OBJECTS:mgp4_audio_code>)
+# The VU0 microprogram (the images the game sends through VIF0, 3 entries) as C++ (tools/mgp4_vu0_gen.py):
+# Registry::vu0Program.
+set(mgp4_vu0_cpp ${CMAKE_BINARY_DIR}/mgp4_vu0_gen/mgp4_vu0.cpp)
+add_custom_command(OUTPUT ${mgp4_vu0_cpp}
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/mgp4_vu0_gen
+  COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/mgp4_vu0_gen.py ${mgp4_elf} ${mgp4_vu0_cpp}
+  DEPENDS ${mgp4_elf} ${CMAKE_SOURCE_DIR}/tools/mgp4_vu0_gen.py ${CMAKE_SOURCE_DIR}/tools/mgp4_vu0_pairs.py
+  COMMENT "Translating the VU0 microprogram")
+add_library(mgp4_vu0_code OBJECT ${mgp4_vu0_cpp})
+target_link_libraries(mgp4_vu0_code PRIVATE bozo_runtime_headers)
+target_compile_options(mgp4_vu0_code PRIVATE -O1 -w -ffp-contract=off)
+
+set(mgp4_runtime_sources ${mgp4_port_sources} $<TARGET_OBJECTS:mgp4_audio_code> $<TARGET_OBJECTS:mgp4_vu0_code>)
 list(FILTER mgp4_runtime_sources EXCLUDE REGEX "mgp4_main\\.cpp$")
 set(mgp4_defs MGP4_DEFAULT_ELF="${mgp4_image}" MGP4_DEFAULT_ISO="${MGP4_ISO}" MGP4_SYMBOL_MAP="${mgp4_symbols}")
 

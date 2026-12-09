@@ -212,6 +212,13 @@ namespace mgp4
         sound->useNativeDiscFiles();
         // The IOP's clock moves with its timers and the EE, not with the modules' instruction counts.
         sound->useWorkFreeClock();
+        // NUSOUND's microsecond delay (0x52870 (usec, prescale): a hard timer allocated, started, its counter read until
+        // the time is up, the timer freed; returns 1). The modules' work does not move the IOP's clock, so the counter
+        // never would: natively the delay is over at once.
+        sound->bindNative(0x52870, [](bozo::native::irx::Env &e) {
+            e.cpu.gpr[2] = 1;
+            e.cpu.pc = e.cpu.gpr[31];
+        });
         libraries.audioProvider = [](uint64_t cycle)
         {
             traceRpc();

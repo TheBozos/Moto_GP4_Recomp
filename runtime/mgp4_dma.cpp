@@ -1,0 +1,251 @@
+// What the game sends to VIF1 and the GIF, read as it starts each transfer (the engine completes it at once): the GIF
+// packets go to the native GS reader (runtime/mgp4_gs.cpp) in the order the GS would take them. The game's drawing is
+// PATH2 (VIF1 DIRECT) and PATH3 (the GIF's chains): no VU1 microprogram. The chains are walked as the DMAC walks a
+// source chain (tags CNT / NEXT / REF / REFS / REFE / CALL / RET / END), VIF1's tags carrying two VIF codes when CHCR's
+// TTE is set.
+//
+// MGP4_TRACE_DMA=<n>: the first <n> transfers of each channel counted (VIF commands, GIF packets of each kind).
+#include "mgp4_port.h"
+#include "mgp4_gs.h"
+#include "bozo/libs/libraries.h"
+#include "bozo/port.h"
+#include "bozo/render/renderer.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace mgp4
+{
+    namespace
+    {
+        uint8_t *g_ram = nullptr;
+        bool g_tagTrace = false; // (VIF0's chains: each tag printed)
+        unsigned g_limit = 0, g_seen[3] = {};
+        uint64_t g_otherVif = 0; // VIF1 codes the drawing does not take (counted for the trace)
+
+        const uint8_t *at(uint32_t address)
+        {
+            static uint8_t zero[16] = {};
+            if (address & 0x80000000u)
+                return zero; // the scratchpad: not traced
+            return g_ram + (address & 0x1fffff0u);
+        }
+
+        // The data words of a source chain from `tadr`, in order (tags' VIF codes included when `tte`).
+        std::vector<uint32_t> chainWords(uint32_t tadr, bool tte, unsigned &tags)
+        {
+            std::vector<uint32_t> out;
+            uint32_t stack[2] = {}, depth = 0;
+            for (tags = 0; tags < 100000; ++tags)
+            {
+                uint32_t t[4];
+                std::memcpy(t, at(tadr), 16);
+                const uint32_t qwc = t[0] & 0xffffu, id = (t[0] >> 28) & 7u, addr = t[1] & 0x7ffffff0u;
+                if (g_tagTrace)
+                    std::printf("[mgp4:dma]   tag @%08x id %u qwc %u addr %08x vif %08x %08x\n", tadr, id, qwc, addr, t[2], t[3]);
+                if (tte)
+                {
+                    out.push_back(t[2]);
+                    out.push_back(t[3]);
+                }
+                auto data = [&](uint32_t from) {
+                    for (uint32_t q = 0; q < qwc; ++q)
+                    {
+                        uint32_t w[4];
+                        std::memcpy(w, at(from + 16 * q), 16);
+                        out.insert(out.end(), w, w + 4);
+                    }
+                };
+                const uint32_t after = tadr + 16;
+                switch (id)
+                {
+                case 0: data(addr); return out;                       // REFE
+                case 1: data(after); tadr = after + 16 * qwc; break;   // CNT
+                case 2: data(after); tadr = addr; break;               // NEXT
+                case 3: case 4: data(addr); tadr = after; break;       // REF, REFS
+                case 5:                                                // CALL
+                    data(after);
+                    if (depth < 2) stack[depth++] = after + 16 * qwc;
+                    tadr = addr;
+                    break;
+                case 6:                                                // RET
+                    data(after);
+                    if (!depth) return out;
+                    tadr = stack[--depth];
+                    break;
+                default: data(after); return out;                      // END
+                }
+            }
+            return out;
+        }
+
+        void traceVif(const std::vector<uint32_t> &w)
+        {
+            std::map<std::string, unsigned> count;
+            unsigned wl = 1, cl = 1, directQwords = 0, unpackWords = 0, mpgWords = 0;
+            for (size_t i = 0; i < w.size();)
+            {
+                const uint32_t code = w[i++], cmd = (code >> 24) & 0x7fu, imm = code & 0xffffu, num = (code >> 16) & 0xffu;
+                char name[32];
+                if (cmd >= 0x60)
+                {
+                    const uint32_t vl = cmd & 3u, vn = (cmd >> 2) & 3u, n = num ? num : 256u;
+                    const uint32_t reads = wl <= cl ? n : (n / wl) * cl + std::min(n % wl, cl);
+                    const uint32_t words = (reads * (vn + 1) * (32u >> vl) + 31) / 32;
+                    std::snprintf(name, sizeof name, "UNPACK %u-%u", vn + 1, 32u >> vl);
+                    i += words;
+                    unpackWords += words;
+                }
+                else
+                    switch (cmd)
+                    {
+                    case 0x01: wl = (imm >> 8) & 0xff; cl = imm & 0xff; std::strcpy(name, "STCYCL"); break;
+                    case 0x14: std::snprintf(name, sizeof name, "MSCAL %04x", imm * 8); break;
+                    case 0x15: std::snprintf(name, sizeof name, "MSCALF %04x", imm * 8); break;
+                    case 0x17: std::strcpy(name, "MSCNT"); break;
+                    case 0x20: std::strcpy(name, "STMASK"); i += 1; break;
+                    case 0x30: std::strcpy(name, "STROW"); i += 4; break;
+                    case 0x31: std::strcpy(name, "STCOL"); i += 4; break;
+                    case 0x4a: { const uint32_t n = num ? num : 256u; std::snprintf(name, sizeof name, "MPG @%04x", imm * 8); i += 2 * n; mpgWords += 2 * n; break; }
+                    case 0x50: case 0x51: { const uint32_t q = imm ? imm : 65536u; std::strcpy(name, cmd == 0x50 ? "DIRECT" : "DIRECTHL"); i = (i + 3) & ~size_t(3); i += 4 * q; directQwords += q; break; }
+                    default: std::snprintf(name, sizeof name, "%02x", cmd); break;
+                    }
+                ++count[name];
+            }
+            std::printf("[mgp4:dma] VIF1 %zu words: DIRECT %u qwords, UNPACK %u words, MPG %u words;", w.size(), directQwords,
+                        unpackWords, mpgWords);
+            for (const auto &[name, n] : count)
+                std::printf(" %s x%u", name.c_str(), n);
+            std::printf("\n");
+        }
+
+        void traceGif(const std::vector<uint32_t> &w)
+        {
+            unsigned packed = 0, reglist = 0, image = 0, primitives = 0;
+            for (size_t i = 0; i + 4 <= w.size();)
+            {
+                const uint64_t lo = w[i] | uint64_t(w[i + 1]) << 32, hi = w[i + 2] | uint64_t(w[i + 3]) << 32;
+                i += 4;
+                const uint32_t nloop = lo & 0x7fffu, flg = (lo >> 58) & 3u, nreg = ((lo >> 60) & 15u) ? (lo >> 60) & 15u : 16u;
+                if ((lo >> 46) & 1u)
+                    ++primitives;
+                (void)hi;
+                if (flg == 0) { ++packed; i += 4ull * nloop * nreg; }
+                else if (flg == 1) { ++reglist; i += 2ull * ((nloop * nreg + 1) & ~1u); }
+                else { ++image; i += 4ull * nloop; }
+            }
+            std::printf("[mgp4:dma] GIF %zu qwords: %u PACKED, %u REGLIST, %u IMAGE tags (%u with PRIM)\n", w.size() / 4, packed,
+                        reglist, image, primitives);
+        }
+
+        // VIF1's DIRECT / DIRECTHL payloads, in order, to the GS reader; the other codes skipped by their sizes.
+        void drawVif(const std::vector<uint32_t> &w)
+        {
+            uint32_t wl = 1, cl = 1;
+            for (size_t i = 0; i < w.size();)
+            {
+                const uint32_t code = w[i++], cmd = (code >> 24) & 0x7fu, imm = code & 0xffffu, num = (code >> 16) & 0xffu;
+                if (cmd >= 0x60)
+                {
+                    const uint32_t vl = cmd & 3u, vn = (cmd >> 2) & 3u, n = num ? num : 256u;
+                    const uint32_t reads = wl <= cl ? n : (n / wl) * cl + std::min(n % wl, cl);
+                    i += (reads * (vn + 1) * (32u >> vl) + 31) / 32;
+                    ++g_otherVif;
+                    continue;
+                }
+                switch (cmd)
+                {
+                case 0x01: wl = (imm >> 8) & 0xff; cl = imm & 0xff; break;
+                case 0x20: i += 1; break;
+                case 0x30: case 0x31: i += 4; break;
+                case 0x4a: i += 2 * (num ? num : 256u); ++g_otherVif; break;
+                case 0x50: case 0x51:
+                {
+                    const size_t q = imm ? imm : 65536u;
+                    i = (i + 3) & ~size_t(3);
+                    const size_t words = i < w.size() ? std::min(4 * q, w.size() - i) : 0;
+                    if (words)
+                        mgp4::gs::packets(reinterpret_cast<const uint8_t *>(w.data() + i), words * 4);
+                    i += 4 * q;
+                    break;
+                }
+                default: break; // NOP, OFFSET, BASE, ITOP, STMOD, MSKPATH3, MARK, FLUSHE, FLUSH, FLUSHA, MSCAL...
+                }
+            }
+        }
+
+        void dmaStarted(uint32_t channel, const bozo::libs::IoState::Channel &c)
+        {
+            if (channel == 0u && g_limit)
+            {
+                // VIF0 (VU0's microcode and data): each MPG's destination and the first words it loads (study).
+                const bool chain = ((c.chcr >> 2) & 3u) == 1u, tte = (c.chcr >> 6) & 1u;
+                unsigned tags = 0;
+                std::vector<uint32_t> w;
+                if (chain)
+                {
+                    g_tagTrace = true;
+                    w = chainWords(c.tadr, tte, tags);
+                    g_tagTrace = false;
+                }
+                else
+                    for (uint32_t q = 0; q < c.qwc; ++q)
+                    {
+                        uint32_t x[4];
+                        std::memcpy(x, at(c.madr + 16 * q), 16);
+                        w.insert(w.end(), x, x + 4);
+                    }
+                std::printf("[mgp4:dma] ch0 chcr %08x madr %08x qwc %u tadr %08x: %zu words\n", c.chcr, c.madr, c.qwc,
+                            c.tadr, w.size());
+                for (size_t i = 0; i < w.size(); ++i)
+                    if (((w[i] >> 24) & 0x7fu) == 0x4au && i + 2 < w.size())
+                        std::printf("[mgp4:dma]   MPG @%04x %u pairs: %08x %08x\n", (w[i] & 0xffffu) * 8,
+                                    ((w[i] >> 16) & 0xffu) ? (w[i] >> 16) & 0xffu : 256u, w[i + 1], w[i + 2]);
+            }
+            if (channel != 1u && channel != 2u)
+                return;
+            const bool trace = g_seen[channel]++ < g_limit;
+            const bool chain = ((c.chcr >> 2) & 3u) == 1u, tte = (c.chcr >> 6) & 1u;
+            if (trace)
+                std::printf("[mgp4:dma] ch%u chcr %08x madr %08x qwc %u tadr %08x\n", channel, c.chcr, c.madr, c.qwc, c.tadr);
+            std::vector<uint32_t> words;
+            unsigned tags = 0;
+            if (chain)
+                words = chainWords(c.tadr, channel == 1u && tte, tags);
+            else
+                for (uint32_t q = 0; q < c.qwc; ++q)
+                {
+                    uint32_t w[4];
+                    std::memcpy(w, at(c.madr + 16 * q), 16);
+                    words.insert(words.end(), w, w + 4);
+                }
+            if (channel == 1u)
+                drawVif(words);
+            else
+                mgp4::gs::packets(reinterpret_cast<const uint8_t *>(words.data()), words.size() * 4);
+            if (!trace)
+                return;
+            if (channel == 1u)
+                traceVif(words);
+            else
+                traceGif(words);
+        }
+    } // namespace
+
+    void installDrawing(bozo::libs::Libraries &libraries, uint8_t *ram)
+    {
+        const char *e = std::getenv("MGP4_TRACE_DMA");
+        g_ram = ram;
+        g_limit = e ? static_cast<unsigned>(std::strtoul(e, nullptr, 0)) : 0u;
+        libraries.dmaStarted = dmaStarted;
+        // The renderer shows what the GS reader draws: on, and presenting alone (no frame of the engine's own).
+        auto &renderer = bozo::render::Renderer::instance();
+        renderer.setEnabled(true);
+        renderer.setPresentsAlone(true);
+    }
+} // namespace mgp4
