@@ -40,7 +40,8 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | A race: track, bikes, shadows, HUD (VU1 programs translated at build time) | ✅ (some effects missing) |
 | The title's idle demo (studio shots, helmet camera, heat haze) | ✅ |
 | Options, the other modes | ⏳ |
-| Save states, memory-card saves | ⏳ |
+| Memory-card saves (kept in `%APPDATA%\Moto_GP4_Recomp`) | ✅ |
+| Save states | ⏳ |
 | Linux build | ⏳ |
 
 ## Building

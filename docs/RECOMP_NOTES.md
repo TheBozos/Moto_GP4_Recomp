@@ -110,6 +110,13 @@ of code generated at run time (no writes to `.text`, no cache flushes found yet:
 Save names: `BASLUS-21159System` (+ `/BASLUS-21159System/*`, `I*`), `BASLUS-21159R%02d`, `BASLUS-21159T%02d`,
 `BASLUS-21159F%02d` (replays? time-trial ghosts? to read). `SYS_NET.ICO`/`ICON.SYS` in `CNF/` belong to the network config.
 
+BozoEngine's libmc answers the cards; the port only chooses where they live. A played window run keeps them in the user
+folder (`%APPDATA%\Moto_GP4_Recomp\mc0`, `mc1`, or PS2X_USER_DIR); headless, scripted and hidden runs keep fresh cards
+in memory unless given `--card-dir`, so tests never touch the player's saves (MGP4_MEMORY_CARDS=1: in memory for a
+played game too). Checked: Options, Save / Load, Save, YES writes `BASLUS-21159System/` (the 72,232-byte system file,
+`icon.sys`, `motogp.ico`, an `I...` file) and answers "Save completed."; a fresh boot on that card shows LOADING after
+the title and goes straight to the main menu, the first-run questions skipped.
+
 ## Boot to the title screen (2026-12-09)
 
 What stood between the first frames and the title, in the order the boot met it. Nothing is emulated: each answer is a

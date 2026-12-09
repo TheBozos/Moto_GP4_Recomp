@@ -99,6 +99,18 @@ int main(int argc, char **argv)
     }
     options.realTime = window;
     mgp4::setMoviesByDefault(window && options.padScript.empty());
+#ifdef MGP4_WITH_WINDOW
+    // The memory cards of a played game live in the user folder (%APPDATA%\Moto_GP4_Recomp: mc0, mc1, or PS2X_USER_DIR),
+    // so a save outlives the session without --card-dir. Headless and scripted runs (a pad script, a hidden window's
+    // captures) keep fresh cards in memory unless given --card-dir, so a test never touches the player's saves;
+    // MGP4_MEMORY_CARDS=1 keeps them in memory for a played game too. (Shinobido's and Onimusha's rule.)
+    if (window && !windowOptions.hidden && options.padScript.empty() && options.cardDir.empty() &&
+        !std::getenv("MGP4_MEMORY_CARDS") && !bozo::app::userDirectory().empty())
+    {
+        options.cardDir = bozo::app::userDirectory().string();
+        std::printf("[mgp4] memory cards in %s\n", options.cardDir.c_str());
+    }
+#endif
     options.gameTag = "SLUS-21159"; // a save state loads only into this game
     // MGP4_STALL_FIELDS=<n>: fields with no frame end before a run is stopped as stalled (debugging long loads).
     if (const char *v = std::getenv("MGP4_STALL_FIELDS"))
