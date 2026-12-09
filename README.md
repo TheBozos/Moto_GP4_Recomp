@@ -40,6 +40,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | A race: track, bikes, shadows, HUD (VU1 programs translated at build time) | ✅ (some effects missing) |
 | The title's idle demo (studio shots, helmet camera, heat haze) | ✅ |
 | Options (save / load, rider data, controller layouts, screen, sound) | ✅ |
+| 16:9 (Options, Screen, Screen Type) | ✅ the window turns 16:9 while it is set, as a widescreen TV would |
 | The other modes: Season, Time Trial, Challenge, Training, Paddock, split-screen VS | ✅ |
 | Online (Internet, Network Configuration) | ❌ out of scope; choosing them restarts the game, as a console without a network adapter comes back |
 | Memory-card saves (kept in `%APPDATA%\Moto_GP4_Recomp`) | ✅ |

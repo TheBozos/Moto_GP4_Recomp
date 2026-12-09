@@ -130,7 +130,7 @@ the title and goes straight to the main menu, the first-run questions skipped.
 Walked with pad scripts from a state saved on the main menu (`--load-state`; `--pad-script2` gives player 2 a script):
 - Options: Save / Load; Rider Data (name and nationality entry, gender, helmet with its 3D model, riding form);
   Controller Configuration (the layout table); Screen (race screen items, screen adjust with its brightness steps,
-  screen type: 16:9 can be chosen, a race in it not yet seen); Sound (volume bars, output). All draw.
+  screen type: see 16:9 below); Sound (volume bars, output). All draw.
 - Single Player: Season (level, class text, Phakisa free practice), Time Trial (bike select, ghost list, the track),
   Challenge (the grid of 50, challenge 1 against Biaggi), Paddock (Shop: riders for sale and the purchase prompt;
   Theater: replay, movie and photo grids, locked on a fresh card; Garage: the 3D bike; History). Training (the
@@ -298,3 +298,14 @@ Things that mattered:
 
 `tools/probe/`: `strs.py` (strings with vaddr), `xref.py` (lui/addiu pairs to an address), `dis.py` (a small
 MIPS disassembler: REA has no MIPS lane on Windows), `irx.py` (IRX import/export tables).
+
+## 16:9 (checked 2026-12-09)
+
+- Screen Type 16:9 draws the race anamorphic: the same 640-wide picture, squeezed for a TV that stretches it. The
+  settings routine (0x1b230c) copies the option to 0x430b6c (the race camera reads it at 0x232fe8 and 0x233b40; a
+  second copy sits at 0x5a963c). Found by comparing RAM after confirming 16:9 and 4:3.
+- **Port:** the window follows 0x430b6c each frame (runtime/mgp4_main.cpp) and shows a 16:9 picture while it is set
+  (`bozo::app::setPictureAspect`), so the race comes out at the right shape. The menus are drawn for 4:3 and are
+  stretched too, as on a widescreen TV. Captures (`--capture-frame`) stay the game's own 640-wide picture.
+- Checked: Options, Screen, Screen Type 16:9, confirm, then Arcade at Phakisa: the switch logs at the confirm and the
+  race runs in it. A state or a card that holds 16:9 brings the window to 16:9 on the next frame.

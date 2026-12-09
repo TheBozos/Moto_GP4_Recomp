@@ -218,6 +218,22 @@ int main(int argc, char **argv)
                     last[k] = v;
                 }
             }
+#ifdef MGP4_WITH_WINDOW
+            // The game's Screen Type (Options, Screen): 16:9 draws the race anamorphic, for a TV that stretches it. The
+            // settings routine (0x1b230c) copies the option to 0x430b6c, which the race camera reads (0x232fe8,
+            // 0x233b40); the window shows a 16:9 picture while it is set, as such a TV does (the menus too).
+            {
+                static int shownWide = -1;
+                uint32_t wide = 0;
+                std::memcpy(&wide, d.runtime().memory.ram() + 0x430b6c, 4);
+                if (static_cast<int>(wide != 0) != shownWide)
+                {
+                    shownWide = wide != 0;
+                    bozo::app::setPictureAspect(shownWide ? 16.0f / 9.0f : 0.0f);
+                    std::printf("[mgp4] picture %s\n", shownWide ? "16:9 (Screen Type 16:9)" : "4:3");
+                }
+            }
+#endif
             pacer.frameEnd();
             if (f % 60 == 0)
                 std::printf("[mgp4] frame=%llu pc=%x cycles=%llu\n", (unsigned long long)f, ctx->pc, (unsigned long long)d.now());
