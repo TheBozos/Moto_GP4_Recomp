@@ -486,6 +486,7 @@ namespace mgp4::gs
             m.fog = (attrs >> 5) & 1;
             m.fogColour = static_cast<uint32_t>(g_s.fogcol & 0xFFFFFF);
             m.lines = (attrs & 7) == 1 || (attrs & 7) == 2;
+            m.useQ = ((attrs >> 4) & 1) && !((attrs >> 8) & 1); // TME without FST: STQ
             // FRAME.FBMSK: a channel whose bits are all masked keeps the target's (32-bit formats: R G B A bytes). A
             // draw that writes the alpha byte writes its own As there, as the GS does: the race marks with alpha
             // passes (RGB masked) where the bike's shadow may fall, and the shadow is drawn with TEST.DATE.
@@ -531,7 +532,9 @@ namespace mgp4::gs
             }
             v.rgba = g_batch.fixAlpha >= 0 ? (g.rgba & 0x00FFFFFFu) | (uint32_t(g_batch.fixAlpha) << 24) : g.rgba;
             v.fog = g.fog;
-            v.q = 1.0f;
+            // STQ: u, v are S / Q, T / Q, interpolated in perspective by Q as the GS does (an affine interpolation
+            // smeared the race's verges, large triangles running into the distance).
+            v.q = g_batch.material.useQ && g.q != 0.0f ? std::fabs(g.q) : 1.0f;
             g_batch.vertices.push_back(v);
         }
 
