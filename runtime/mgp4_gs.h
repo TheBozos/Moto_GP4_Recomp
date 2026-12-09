@@ -19,6 +19,8 @@ namespace mgp4::gs
     void storeImage(uint32_t bp, uint32_t bw, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t *out);
     // MGP4_TRACE_GS=1: a line per frame (primitives, batches, textures decoded, uploads).
     void report(uint64_t frame);
+    // The frames begun so far (the traces' clock).
+    uint64_t frame();
     // A save state's part: the GS's memory and registers, the screens learnt. The texture cache is rebuilt on load.
     void serialize(bozo::state::Archive &a);
 }

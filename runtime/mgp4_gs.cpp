@@ -1110,6 +1110,8 @@ namespace mgp4::gs
         g_inFrame = false;
     }
 
+    uint64_t frame() { return g_frame; }
+
     void nextFrame()
     {
         if (g_inFrame)

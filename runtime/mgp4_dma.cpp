@@ -4,7 +4,8 @@
 // source chain (tags CNT / NEXT / REF / REFS / REFE / CALL / RET / END), VIF1's tags carrying two VIF codes when CHCR's
 // TTE is set.
 //
-// MGP4_TRACE_DMA=<n>: the first <n> transfers of each channel counted (VIF commands, GIF packets of each kind).
+// MGP4_TRACE_DMA=<n>: the first <n> transfers of each channel counted (VIF commands, GIF packets of each kind), from
+// frame MGP4_TRACE_DMA_FROM (default 0).
 #include "mgp4_port.h"
 #include "mgp4_gs.h"
 #include "bozo/libs/libraries.h"
@@ -26,6 +27,7 @@ namespace mgp4
         uint8_t *g_ram = nullptr;
         bool g_tagTrace = false; // (VIF0's chains: each tag printed)
         unsigned g_limit = 0, g_seen[3] = {};
+        uint64_t g_fromFrame = 0;
         uint64_t g_otherVif = 0; // VIF1 codes the drawing does not take (counted for the trace)
 
         const uint8_t *at(uint32_t address)
@@ -209,7 +211,7 @@ namespace mgp4
             }
             if (channel != 1u && channel != 2u)
                 return;
-            const bool trace = g_seen[channel]++ < g_limit;
+            const bool trace = mgp4::gs::frame() >= g_fromFrame && g_seen[channel]++ < g_limit;
             const bool chain = ((c.chcr >> 2) & 3u) == 1u, tte = (c.chcr >> 6) & 1u;
             if (trace)
                 std::printf("[mgp4:dma] ch%u chcr %08x madr %08x qwc %u tadr %08x\n", channel, c.chcr, c.madr, c.qwc, c.tadr);
@@ -242,6 +244,8 @@ namespace mgp4
         const char *e = std::getenv("MGP4_TRACE_DMA");
         g_ram = ram;
         g_limit = e ? static_cast<unsigned>(std::strtoul(e, nullptr, 0)) : 0u;
+        const char *from = std::getenv("MGP4_TRACE_DMA_FROM");
+        g_fromFrame = from ? std::strtoull(from, nullptr, 0) : 0u;
         libraries.dmaStarted = dmaStarted;
         // The renderer shows what the GS reader draws: on, and presenting alone (no frame of the engine's own).
         auto &renderer = bozo::render::Renderer::instance();
