@@ -134,7 +134,20 @@ add_library(mgp4_vu0_code OBJECT ${mgp4_vu0_cpp})
 target_link_libraries(mgp4_vu0_code PRIVATE bozo_runtime_headers)
 target_compile_options(mgp4_vu0_code PRIVATE -O1 -w -ffp-contract=off)
 
-set(mgp4_runtime_sources ${mgp4_port_sources} $<TARGET_OBJECTS:mgp4_audio_code> $<TARGET_OBJECTS:mgp4_vu0_code>)
+# The VU1 microprograms of .vutext (the race's 3D) as C++ (tools/mgp4_vu1_gen.py; runtime/mgp4_vu1.cpp runs them).
+set(mgp4_vu1_cpp ${CMAKE_BINARY_DIR}/mgp4_vu1_gen/mgp4_vu1_programs.cpp)
+add_custom_command(OUTPUT ${mgp4_vu1_cpp}
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/mgp4_vu1_gen
+  COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/mgp4_vu1_gen.py ${mgp4_elf} ${mgp4_vu1_cpp}
+  DEPENDS ${mgp4_elf} ${CMAKE_SOURCE_DIR}/tools/mgp4_vu1_gen.py ${CMAKE_SOURCE_DIR}/tools/mgp4_vu0_pairs.py
+  COMMENT "Translating the VU1 microprograms")
+add_library(mgp4_vu1_code OBJECT ${mgp4_vu1_cpp})
+target_link_libraries(mgp4_vu1_code PRIVATE bozo_runtime_headers)
+target_include_directories(mgp4_vu1_code PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+target_compile_options(mgp4_vu1_code PRIVATE -O2 -w -ffp-contract=off)
+
+set(mgp4_runtime_sources ${mgp4_port_sources} $<TARGET_OBJECTS:mgp4_audio_code> $<TARGET_OBJECTS:mgp4_vu0_code>
+  $<TARGET_OBJECTS:mgp4_vu1_code>)
 list(FILTER mgp4_runtime_sources EXCLUDE REGEX "mgp4_main\\.cpp$")
 set(mgp4_defs MGP4_DEFAULT_ELF="${mgp4_image}" MGP4_DEFAULT_ISO="${MGP4_ISO}" MGP4_SYMBOL_MAP="${mgp4_symbols}")
 

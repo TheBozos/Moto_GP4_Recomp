@@ -395,7 +395,11 @@ namespace mgp4::gs
             const uint32_t ate = c.test & 1, atst = (c.test >> 1) & 7, aref = (c.test >> 4) & 0xFF;
             // ATST 5 GEQUAL, 6 GREATER: texels at or below alphaRef are discarded; 7 NOTEQUAL with AREF 0: the
             // transparent ones (the GS's sprites drawn with a FIX blend keep their shape this way).
-            if (ate && (atst == 5 || atst == 6 || (atst == 7 && aref == 0)))
+            // AFAIL 1 FB_ONLY / 3 RGB_ONLY with blending: a failing texel still writes its colour, blended by its alpha
+            // (only depth is kept), so the test drops nothing (the race's road layers are drawn so).
+            const uint32_t afail = (c.test >> 12) & 3;
+            const bool failWrites = (afail == 1 || afail == 3) && ((attrs >> 6) & 1);
+            if (ate && !failWrites && (atst == 5 || atst == 6 || (atst == 7 && aref == 0)))
             {
                 m.alphaTest = true;
                 m.alphaRef = static_cast<uint8_t>(atst == 6 || atst == 7 ? aref : (aref ? aref - 1 : 0));
@@ -468,12 +472,34 @@ namespace mgp4::gs
 
         bool isScreen(uint32_t fbp) { return std::find(g_screenFbps.begin(), g_screenFbps.end(), fbp) != g_screenFbps.end(); }
 
+        // Each target's size in blocks (FBW x 64 by the scissor's height, at the PSM's pixel size) and the last frame it was
+        // drawn into: a texture is the target's picture only inside it, and only while the game still draws there
+        // (MotoGP 4's race: 128 x 64 targets beside its textures; a target unused for 2 frames is forgotten).
+        struct TargetInfo
+        {
+            uint32_t blocks = 0x80;
+            uint64_t lastFrame = 0;
+        };
+        std::map<uint32_t, TargetInfo> g_targetInfo;
+
         bool inTarget(uint32_t tbp)
         {
             for (uint32_t t : g_targetFbps)
-                if (tbp >= t && tbp < t + 0x800)
+            {
+                const auto it = g_targetInfo.find(t);
+                const TargetInfo info = it != g_targetInfo.end() ? it->second : TargetInfo{0x80, g_frame};
+                if (info.lastFrame + 2 >= g_frame && tbp >= t && tbp < t + info.blocks)
                     return true;
+            }
             return false;
+        }
+
+        // A FRAME register the GS could draw with: a colour format and a width up to 2048 pixels (a draw with anything
+        // else is a stray register write and is left out). (The front end's context 2 keeps FRAME_2 at 0, width 0.)
+        bool validFrame(uint64_t frame)
+        {
+            const uint32_t fbw = (frame >> 16) & 0x3F, psm = (frame >> 24) & 0x3F;
+            return fbw <= 32 && (psm == 0x00 || psm == 0x01 || psm == 0x02 || psm == 0x0a);
         }
 
         void emit(const GsVertex *v, uint32_t type, uint64_t attrs)
@@ -483,15 +509,33 @@ namespace mgp4::gs
             // MGP4_TRACE_PRIMS=<frame>: that frame's primitives, one line each (study).
             static const uint64_t tracePrims = [] { const char *e = std::getenv("MGP4_TRACE_PRIMS"); return e ? std::strtoull(e, nullptr, 0) : 0ull; }();
             if (tracePrims && g_frame == tracePrims)
-                std::printf("[mgp4:prim] type %u attrs %03llx FRAME %llx TEX0 %llx (%.1f,%.1f) (%.1f,%.1f) rgba %08x uv (%.1f,%.1f) screens %zu\n",
+                std::printf("[mgp4:prim] type %u attrs %03llx FRAME %llx TEX0 %llx (%.1f,%.1f) (%.1f,%.1f) rgba %08x uv (%.1f,%.1f) screens %zu alpha %llx test %llx v2 (%.1f,%.1f)\n",
                             type, (unsigned long long)(attrs & 0x7ff), (unsigned long long)c.frame,
                             (unsigned long long)c.tex0, v[0].x, v[0].y, v[type == 6 ? 1 : 0].x, v[type == 6 ? 1 : 0].y,
-                            v[0].rgba, v[0].u, v[0].v, g_screenFbps.size(), v[0].z);
+                            v[0].rgba, v[0].u, v[0].v, g_screenFbps.size(), (unsigned long long)c.alpha, (unsigned long long)c.test, v[type == 6 ? 1 : 2].x, v[type == 6 ? 1 : 2].y);
+            if (!validFrame(c.frame))
+            {
+                ++g_counts.skipped;
+                return;
+            }
+            // FBMSK covering the colour bits: the draw only writes destination alpha, which the native picture
+            // keeps none of (the race's full-screen alpha passes would otherwise paint over the scene).
+            if (((c.frame >> 32) & 0x00FFFFFFu) == 0x00FFFFFFu)
+            {
+                ++g_counts.skipped;
+                return;
+            }
             g_lastFbp = fbp;
             if (!g_screenFbps.empty() && std::find(g_screenFbps.begin(), g_screenFbps.end(), fbp) == g_screenFbps.end())
             {
                 if (std::find(g_targetFbps.begin(), g_targetFbps.end(), fbp) == g_targetFbps.end())
                     g_targetFbps.push_back(fbp);
+                {
+                    const uint32_t fbw = (c.frame >> 16) & 0x3F, psm = (c.frame >> 24) & 0x3F;
+                    const uint32_t height = static_cast<uint32_t>((c.scissor >> 48) & 0x7FF) + 1u;
+                    const uint32_t bytes = fbw * 64u * height * (psm == 0x02 || psm == 0x0a ? 2u : 4u);
+                    g_targetInfo[fbp] = TargetInfo{std::max(1u, (bytes + 255u) / 256u), g_frame};
+                }
                 ++g_targetDraws;
                 if (traceTargets())
                     ++g_targetTrace[{0, c.frame, (attrs >> 4) & 1 ? c.tex0 : 0, c.alpha, attrs & 0x7FF}];

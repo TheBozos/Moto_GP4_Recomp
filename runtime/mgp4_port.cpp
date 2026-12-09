@@ -5,6 +5,7 @@
 // handler, inline.
 #include "mgp4_port.h"
 #include "mgp4_gs.h"
+#include "mgp4_vu1.h"
 #include "mgp4_functions.h"
 #include "bozo/ee/dispatcher.h"
 
@@ -90,6 +91,7 @@ namespace mgp4
                 static uint64_t frames = 0;
                 mgp4::gs::nextFrame();
                 mgp4::gs::report(++frames);
+                mgp4::vu1::report(frames);
                 bozo::port::frameEnd(rt, ctx);
             }
             WaitSema_0x2acd60(ram, ctx, rt); // the game's own stub: its kernel call (and the switch it makes)

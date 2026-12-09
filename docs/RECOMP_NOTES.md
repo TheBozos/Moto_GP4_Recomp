@@ -150,12 +150,35 @@ on a fresh memory card: START at the title (frame 1000), then Cross on the three
 series, auto-save, the time trial ghost's auto-save: each answered with the default, NO). The main menu shows by frame
 ~3000; the D-pad moves its highlight.
 
+### A race: VU1 programs translated at build time (2026-12-09)
+
+`scripts/routes/race.txt` goes on from the main menu: Arcade, MotoGP class, the Yamaha, Phakisa, the grid; the race
+draws from about frame 5000. The 3D (menu bikes, the track, riders) is VU1 microcode: VIF1 MPGs load it, UNPACKs fill
+VU1 memory, MSCALs run it, XGKICKs send its GIF packets. No VU is modelled: `tools/mgp4_vu1_gen.py` (BoF_DQ_Recomp's
+generator, adapted) reads the executable's `.vutext` (0x33eca0-0x350e10, no symbols; vaddr = file offset + 0xff000)
+at build time and writes one C++ function per program image (43 images; `vu1_350ddc` is data). At run time
+(`runtime/mgp4_vu1.cpp`) an MSCAL picks the image whose words match micro memory at that address for the longest run
+(images over 256 pairs come in MPGs at 0 / 0x800 / 0x1000 / 0x1800; small jump tables are loaded at 0 or 0x20 over
+bigger images), and a branch out of an image goes on in whichever image is loaded there. Kicks reach the GS reader as
+PATH1. `MGP4_VU1_STATS=1` prints per-frame counts; `MGP4_VU1_DUMP=<file>` writes micro memory on an unknown program.
+
+Things that mattered:
+- With TTE a chain tag's two VIF codes are the upper half of its qword; the stream keeps two NOP words for the lower
+  half, or DIRECT's qword alignment slips by two words and swallows the next code (here the MSCAL 0x10 that sets up a
+  program's registers, so its kicks were garbage: FRAME `b28e0e7eb2e250e3` and the like).
+- Render targets (128 x 64 at FBP 0x1f0 / 0x1f4, a frame copy at 0x70) are sized from FBW and the scissor and forgotten
+  after two frames; a FRAME with a width over 32 or a non-colour PSM is a stray write and not drawn.
+- FBMSK covering the colour bits is an alpha-only pass (the shadow's destination-alpha stencil): not drawn.
+- AFAIL FB_ONLY with blending: the alpha test drops nothing (the road's layers).
+Missing: the destination-alpha test (DATE) that confines the bike's shadow, render-target sampling; the road looks
+greener than expected and the bike-select floor is white (not checked against hardware).
+
 ## Stages
 
 1. Extract the disc (`scripts/extract_iso.sh`), check the executable. **Done 2026-12-08.**
 2. Symbol map (`scripts/symbols.sh <reference.elf>...`): library names matched from other games' executables, then read by hand.
 3. Recompile with bozo-recomp; vtables from RTTI as explicit entries; unresolved jumps and code inside data listed and handled.
-4. Runtime: answer each kernel and library call the game makes; `LoadExecPS2` answered; first frame, then the title, menus, gameplay. **Title screen reached 2026-12-09** (above).
+4. Runtime: answer each kernel and library call the game makes; `LoadExecPS2` answered; first frame, then the title, menus, gameplay. **Title screen reached 2026-12-09**, a race the same day (above).
 5. IOP: NUFILE, NUSOUND, NUSNDSTR through native IRX; the engine gaps above requested.
 6. Native drawing and sound, movies, save states, memory cards.
 

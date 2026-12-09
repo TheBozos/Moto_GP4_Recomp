@@ -8,6 +8,7 @@
 // frame MGP4_TRACE_DMA_FROM (default 0).
 #include "mgp4_port.h"
 #include "mgp4_gs.h"
+#include "mgp4_vu1.h"
 #include "bozo/libs/libraries.h"
 #include "bozo/port.h"
 #include "bozo/render/renderer.h"
@@ -26,6 +27,7 @@ namespace mgp4
     {
         uint8_t *g_ram = nullptr;
         bool g_tagTrace = false; // (VIF0's chains: each tag printed)
+        bool g_vifTrace = false; // (study: MGP4_TRACE_TADR's transfer, each VIF command printed)
         unsigned g_limit = 0, g_seen[3] = {};
         uint64_t g_fromFrame = 0;
         uint64_t g_otherVif = 0; // VIF1 codes the drawing does not take (counted for the trace)
@@ -52,6 +54,10 @@ namespace mgp4
                     std::printf("[mgp4:dma]   tag @%08x id %u qwc %u addr %08x vif %08x %08x\n", tadr, id, qwc, addr, t[2], t[3]);
                 if (tte)
                 {
+                    // The tag's VIF codes are the upper half of its qword: two NOPs keep the stream's qword
+                    // phase, which DIRECT's alignment counts on.
+                    out.push_back(0);
+                    out.push_back(0);
                     out.push_back(t[2]);
                     out.push_back(t[3]);
                 }
@@ -146,38 +152,28 @@ namespace mgp4
         }
 
         // VIF1's DIRECT / DIRECTHL payloads, in order, to the GS reader; the other codes skipped by their sizes.
+        // VIF1's stream: DIRECT / DIRECTHL payloads to the GS reader (PATH2), everything else to the VU1 path
+        // (runtime/mgp4_vu1.cpp: unpacks, MPG, MSCAL: the translated programs, whose kicks reach the reader as PATH1).
         void drawVif(const std::vector<uint32_t> &w)
         {
-            uint32_t wl = 1, cl = 1;
             for (size_t i = 0; i < w.size();)
             {
-                const uint32_t code = w[i++], cmd = (code >> 24) & 0x7fu, imm = code & 0xffffu, num = (code >> 16) & 0xffu;
-                if (cmd >= 0x60)
-                {
-                    const uint32_t vl = cmd & 3u, vn = (cmd >> 2) & 3u, n = num ? num : 256u;
-                    const uint32_t reads = wl <= cl ? n : (n / wl) * cl + std::min(n % wl, cl);
-                    i += (reads * (vn + 1) * (32u >> vl) + 31) / 32;
-                    ++g_otherVif;
-                    continue;
-                }
-                switch (cmd)
-                {
-                case 0x01: wl = (imm >> 8) & 0xff; cl = imm & 0xff; break;
-                case 0x20: i += 1; break;
-                case 0x30: case 0x31: i += 4; break;
-                case 0x4a: i += 2 * (num ? num : 256u); ++g_otherVif; break;
-                case 0x50: case 0x51:
+                const uint32_t code = w[i], cmd = (code >> 24) & 0x7fu, imm = code & 0xffffu;
+                if (cmd == 0x50 || cmd == 0x51)
                 {
                     const size_t q = imm ? imm : 65536u;
-                    i = (i + 3) & ~size_t(3);
+                    i = (i + 1 + 3) & ~size_t(3);
                     const size_t words = i < w.size() ? std::min(4 * q, w.size() - i) : 0;
                     if (words)
                         mgp4::gs::packets(reinterpret_cast<const uint8_t *>(w.data() + i), words * 4);
                     i += 4 * q;
-                    break;
+                    continue;
                 }
-                default: break; // NOP, OFFSET, BASE, ITOP, STMOD, MSKPATH3, MARK, FLUSHE, FLUSH, FLUSHA, MSCAL...
-                }
+                if (cmd >= 0x60 || cmd == 0x4a || cmd == 0x14 || cmd == 0x15 || cmd == 0x17)
+                    ++g_otherVif;
+                if (g_vifTrace)
+                    std::printf("[mgp4:vif] %5zu: %08x\n", i, code);
+                i = mgp4::vu1::command(w.data(), i, w.size());
             }
         }
 
@@ -217,6 +213,13 @@ namespace mgp4
                 std::printf("[mgp4:dma] ch%u chcr %08x madr %08x qwc %u tadr %08x\n", channel, c.chcr, c.madr, c.qwc, c.tadr);
             std::vector<uint32_t> words;
             unsigned tags = 0;
+            static const uint32_t traceTadr = [] { const char *e = std::getenv("MGP4_TRACE_TADR"); return e ? static_cast<uint32_t>(std::strtoul(e, nullptr, 0)) : 0u; }();
+            // MGP4_TRACE_TADR=<address>: the first chain from that tag, its tags and VIF codes printed (study).
+            if (chain && traceTadr && c.tadr == traceTadr)
+            {
+                static int shown = 0;
+                g_tagTrace = shown++ < 1;
+            }
             if (chain)
                 words = chainWords(c.tadr, channel == 1u && tte, tags);
             else
@@ -226,10 +229,14 @@ namespace mgp4
                     std::memcpy(w, at(c.madr + 16 * q), 16);
                     words.insert(words.end(), w, w + 4);
                 }
+            g_vifTrace = g_tagTrace;
+            if (traceTadr)
+                g_tagTrace = false;
             if (channel == 1u)
                 drawVif(words);
             else
                 mgp4::gs::packets(reinterpret_cast<const uint8_t *>(words.data()), words.size() * 4);
+            g_vifTrace = false;
             if (!trace)
                 return;
             if (channel == 1u)
