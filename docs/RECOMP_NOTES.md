@@ -144,8 +144,7 @@ Walked with pad scripts from a state saved on the main menu (`--load-state`; `--
   0x58, FBMSK on alpha) after the scenery, then an alpha-only sprite resets the alpha. Not compared with a console.
 - Internet and Network Configuration ask to save, then the game shuts its systems down (state function 0x180740, in
   the table at 0x5651a8) and calls LoadExecPS2 NET.ELF (or NETGUI2.ELF): the game boots again (see LoadExecPS2 above).
-- The title's idle demo drops to 40-55 fps in places in a hidden run (heavy 3D: up to 13,000 primitives a frame), on a
-  cold boot as after a reboot.
+- The title's idle demo holds 60 fps, but for two short dips while it loads (see Frame rate below).
 
 ## Save states (checked 2026-12-09)
 
@@ -309,3 +308,23 @@ MIPS disassembler: REA has no MIPS lane on Windows), `irx.py` (IRX import/export
   stretched too, as on a widescreen TV. Captures (`--capture-frame`) stay the game's own 640-wide picture.
 - Checked: Options, Screen, Screen Type 16:9, confirm, then Arcade at Phakisa: the switch logs at the confirm and the
   race runs in it. A state or a card that holds 16:9 brings the window to 16:9 on the next frame.
+
+## Frame rate (checked 2026-12-09)
+
+- A race cost 1.3 s of host time per 60 frames (about 46 fps), with or without the window: 60% of it in the
+  translated VU1 programs, one (the image at 0x34a03c, the track and bikes' transform) a third on its own. Each of the
+  hot programs reads the MAC or status flags somewhere (FMAND / FMEQ / FSAND), and the generator took every pair for an
+  MSCAL entry, so any program with a flag read ran all of its arithmetic exact, with the flags.
+- **Fix (tools/mgp4_vu1_gen.py):** from each flag read, back through the program's control flow (fall-throughs,
+  branches after their delay slot, JR to every return point), past the 3 pairs a read cannot see, to the first
+  flag-setting pair on every path: only those stay exact; the rest is the flag-free arithmetic (mgp4_vu1.h `fast_*`).
+  The hot programs keep 5 to 8 exact operations each (3,275 fast ones in all, from 82). The flags read are the MAC
+  flags' Z / S and the status S only (no sticky bits). A path that reaches an entry with nothing before it would see the
+  last program's flags, as before.
+- Now: a race costs about 600 ms per 60 frames headless (800 at worst, on the grid), and holds 60 fps in the window
+  through a ridden lap; the idle demo holds 60 but for its loads. Race captures at 5600, 6400, 7600 and 8800
+  (scripts/routes/race.txt) are pixel-identical to the exact build.
+- Left (ridden lap): the VU1 programs about 35%, EE code about 20%, the GS reader about 15%.
+- Tools: the runner's frame print gives `wall=` (host ms per 60 frames). `MGP4_SAMPLE=FILE` (`MGP4_SAMPLE_FROM=frame`)
+  samples the game's thread every millisecond; `python tools/mgp4_sample_report.py FILE build/bozo/mgp4-headless.exe`
+  names the functions (MSYS2's nm on the PATH).

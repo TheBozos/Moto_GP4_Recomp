@@ -267,8 +267,8 @@ def translate(mem, entries):
 
 def emit_program(name, mem, labels, lines):
     """One program as straight-line C++: a label per pair, jumps only at branches (after their delay slot), Q's and P's
-    latencies checked where they are read. Programs that never read the MAC flags use the flag-free arithmetic
-    (mgp4_vu1.h, fast_*)."""
+    latencies checked where they are read. The arithmetic is flag-free (mgp4_vu1.h, fast_*) wherever no flag read sees
+    it."""
     size = (max(mem) + 1) * 8
     # Every pair: MSCAL targets are the game's own (0x10, 0x20, ...: a jump table at each image's start, mostly).
     entries = sorted({idx * 8 for idx in mem})
@@ -278,26 +278,42 @@ def emit_program(name, mem, labels, lines):
                  for p in pairs.values())
     dynamic = any(p.branch and isinstance(p.branch[1], str) for p in pairs.values())
     finals = {pc + 8 for pc, p in pairs.items() if p.end}
-    # The MAC flags are read only by FMAND / FMEQ / FMOR, from the pair 4 cycles back: only the pairs up to 5 before a
-    # read need the exact (flag-setting) arithmetic, the rest take the fast path. Where a branch, an entry or a
-    # subroutine's return lands inside such a window, which pair ran 4 cycles back is not known here: the whole
-    # program stays exact. (A JR's target is a subroutine's return, past a BAL / JALR, counted as a target: BoF's
-    # programs jump through vi1 only, set by BAL vi1.)
+    # The MAC flags (and the status flag S, all the status these programs read) are read by FMAND / FMEQ / FSAND from
+    # the pipeline 4 pairs back: a read sees the last flag-setting pair at least 4 pairs before it. The fast
+    # (flag-free) arithmetic leaves the flags alone, so only the flag-setting pairs a read can see stay exact: from each
+    # read, back along every path through the program (fall-throughs, branches after their delay slot, JR to any
+    # return point), past the 3 pairs it cannot see, to the first flag-setting pair. A path that reaches an entry
+    # with nothing before it sees the flags the last program left (the game does not read them there).
     exact = set()
     if uses_mac:
-        targets = set(entries)
-        for q in pairs.values():
-            if q.branch and isinstance(q.branch[1], int):
-                targets.add(q.branch[1])
-            if getattr(q, "returns", False):
-                targets.add(q.pc + 16)
+        writes = lambda q: any("(ctx, " in b for b in q.ubody)
+        returns = [q.pc + 16 for q in pairs.values() if getattr(q, "returns", False)]
+        preds = {pc: set() for pc in pairs}
         for pc, q in pairs.items():
-            if q.reads_mac:
-                window = {pc - 8 * k for k in range(0, 6)}
-                if (window - {pc - 40}) & targets:
-                    exact = set(pairs)
-                    break
-                exact |= window
+            prev = pairs.get(pc - 8)
+            jumps = prev is not None and prev.branch
+            if jumps:
+                target = prev.branch[1]
+                for t in (returns if isinstance(target, str) else [target]):
+                    if t in preds:
+                        preds[t].add(pc)
+            if pc in finals or (jumps and prev.branch[0] == "true"):
+                continue
+            if pc + 8 in preds:
+                preds[pc + 8].add(pc)
+        for pc, q in pairs.items():
+            if not q.reads_mac:
+                continue
+            seen, todo = set(), [(b, 1) for b in preds[pc]]
+            while todo:
+                at, back = todo.pop()
+                if (at, min(back, 4)) in seen:
+                    continue
+                seen.add((at, min(back, 4)))
+                if back >= 4 and writes(pairs[at]):
+                    exact.add(at)
+                    continue
+                todo += [(b, back + 1) for b in preds[at]]
     fast = re.compile(r"\b(add|sub|mul|madd|msub)\(ctx, ")
     convert = re.compile(r"\b(itof|ftoi)\(")  # (mgp4_vu1.h's fast_itof / fast_ftoi)
     lines += [f"    uint32_t mgp4_vu1_{name}(R5900Context *ctx, Vu1Io &io, uint32_t pc)", "    {",

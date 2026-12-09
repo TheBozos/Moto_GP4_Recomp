@@ -10,6 +10,7 @@
 #include "mgp4_port.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -26,6 +27,64 @@
 #include "bozo/app/device_pad.h"
 #include "bozo/app/video_settings.h"
 #include "bozo/app/window.h"
+#endif
+
+
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#include <thread>
+#include <unordered_map>
+namespace
+{
+    // MGP4_SAMPLE=FILE [MGP4_SAMPLE_FROM=frame]: a sampling profiler for the EE thread (the one running the game's
+    // code, its port overrides and the GS reader): every millisecond it stops that thread, notes where it is (offset in
+    // this executable) and lets it go; at exit it writes "offset count" lines, for tools/mgp4_sample_report.py.
+    std::atomic<uint64_t> g_sampleFrame{0};
+    struct Sampler
+    {
+        std::thread thread;
+        std::atomic<bool> done{false};
+        std::unordered_map<uint64_t, uint64_t> hits;
+        std::string path;
+        explicit Sampler(const char *file) : path(file)
+        {
+            HANDLE target = nullptr;
+            DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &target, 0, FALSE,
+                            DUPLICATE_SAME_ACCESS);
+            const uint64_t base = reinterpret_cast<uint64_t>(GetModuleHandleA(nullptr));
+            const char *from = std::getenv("MGP4_SAMPLE_FROM");
+            const uint64_t first = from ? std::strtoull(from, nullptr, 10) : 0;
+            timeBeginPeriod(1);
+            thread = std::thread([this, target, base, first] {
+                while (!done)
+                {
+                    Sleep(1);
+                    if (g_sampleFrame < first || SuspendThread(target) == DWORD(-1))
+                        continue;
+                    CONTEXT c{};
+                    c.ContextFlags = CONTEXT_CONTROL;
+                    if (GetThreadContext(target, &c))
+                        ++hits[c.Rip - base];
+                    ResumeThread(target);
+                }
+                CloseHandle(target);
+            });
+        }
+        ~Sampler()
+        {
+            done = true;
+            thread.join();
+            timeEndPeriod(1);
+            if (FILE *f = std::fopen(path.c_str(), "w"))
+            {
+                for (auto &[offset, count] : hits)
+                    std::fprintf(f, "%llx %llu\n", (unsigned long long)offset, (unsigned long long)count);
+                std::fclose(f);
+            }
+        }
+    };
+} // namespace
 #endif
 
 int main(int argc, char **argv)
@@ -235,8 +294,19 @@ int main(int argc, char **argv)
             }
 #endif
             pacer.frameEnd();
+#ifdef _WIN32
+            g_sampleFrame = f;
+#endif
             if (f % 60 == 0)
-                std::printf("[mgp4] frame=%llu pc=%x cycles=%llu\n", (unsigned long long)f, ctx->pc, (unsigned long long)d.now());
+            {
+                // Wall time per 60 frames: the host's cost for the game's work (headless), or with the window's pacing.
+                static auto last = std::chrono::steady_clock::now();
+                const auto now = std::chrono::steady_clock::now();
+                const double ms = std::chrono::duration<double, std::milli>(now - last).count();
+                last = now;
+                std::printf("[mgp4] frame=%llu pc=%x cycles=%llu wall=%.0f ms/60\n", (unsigned long long)f, ctx->pc,
+                            (unsigned long long)d.now(), ms);
+            }
         };
 #ifdef MGP4_WITH_WINDOW
         if (window && options.padScript.empty())
@@ -270,6 +340,11 @@ int main(int argc, char **argv)
 
     auto run = [&]()
     {
+#ifdef _WIN32
+        std::unique_ptr<Sampler> sampler;
+        if (const char *file = std::getenv("MGP4_SAMPLE"))
+            sampler = std::make_unique<Sampler>(file);
+#endif
 #ifdef MGP4_WITH_WINDOW
         if (window && !windowOptions.hidden)
             audio.open();
