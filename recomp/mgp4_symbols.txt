@@ -1,4 +1,4 @@
-# Symbol map of SLUS_211.59: bozo_symbolmap.py match, 450 functions.
+# Symbol map of SLUS_211.59: bozo_symbolmap.py match, 454 functions (the four libpad names read by hand: recomp/mgp4_symbols_reviewed.txt).
 sceMtapInit 0x2a2c68
 sceMtapPortOpen 0x2a2d88
 sceMtapPortClose 0x2a2df8
@@ -57,10 +57,14 @@ scePadRead 0x2a76d8
 scePadGetState 0x2a7750
 scePadStateIntToStr 0x2a77c8
 scePadGetReqState 0x2a78b8
+scePadInfoAct 0x2a7948
+scePadInfoComb 0x2a7a60
 scePadInfoMode 0x2a7b78
 scePadSetMainMode 0x2a7cb0
+scePadSetActDirect 0x2a7d68
 scePadSetActAlign 0x2a7e30
 scePadSetButtonInfo 0x2a7fb8
+scePadInfoPressMode 0x2a8068
 scePadEnterPressMode 0x2a80e8
 scePadExitPressMode 0x2a8140
 scePadSetVrefParam 0x2a8198

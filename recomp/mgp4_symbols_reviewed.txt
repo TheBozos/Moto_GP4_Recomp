@@ -9,3 +9,7 @@ sceMtapPortClose 0x2a2df8 # libmtap RPC 2
 sceMtapGetConnection 0x2a2f48 # libmtap RPC 3; the game tail-jumps to it at 0x279148 after PortOpen
 sceMtapChangeThreadPriority 0x2a2fb8 # libmtap RPC 4
 sceMtapGetModVersion 0x2a3028 # libmtap RPC 5; called by sceMtapInit (0x2a2cd8) before it prints "[libmtap.a = %d.%d, mtapman.irx = %d.%d]"
+scePadInfoAct 0x2a7948 # (port, slot, actuator, term): actuator -1 answers the count, terms 0..4 a byte of the actuator table read through scePadGetDmaStr (0x2a7528); libpad's order: InfoAct, InfoComb, InfoMode (0x2a7b78)
+scePadInfoComb 0x2a7a60 # same shape as InfoAct, between it and scePadInfoMode
+scePadSetActDirect 0x2a7d68 # (port, slot, data): copies the 6 actuator bytes into the port's command and sends it (0x2a7170); between scePadSetMainMode and scePadSetActAlign
+scePadInfoPressMode 0x2a8068 # (port, slot): 1 when the pad's mode byte has bit 1 (pressure); just before scePadEnterPressMode (0x2a80e8)

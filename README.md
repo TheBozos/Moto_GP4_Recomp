@@ -35,6 +35,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Movies: the intro with its sound, the circuit previews (native MPEG-2 decoding, no IPU) | ✅ |
 | Title screen | ✅ |
 | Main menu (pad input; first-run questions answered) | ✅ |
+| Input: pad or keyboard, analog sticks, pressure-sensitive buttons, rumble | ✅ (rumble not yet felt on a pad) |
 | Single Player, Arcade, bike and circuit select | ✅ |
 | A race: track, bikes, shadows, HUD (VU1 programs translated at build time) | ✅ (some effects missing) |
 | The title's idle demo (studio shots, helmet camera, heat haze) | ✅ |

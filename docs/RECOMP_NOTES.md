@@ -176,6 +176,16 @@ on a fresh memory card: START at the title (frame 1000), then Cross on the three
 series, auto-save, the time trial ghost's auto-save: each answered with the default, NO). The main menu shows by frame
 ~3000; the D-pad moves its highlight.
 
+Four of libpad's functions were left unnamed by the symbol match (same shapes, no call or string to tell them apart),
+and ran as the game's own copy of the library, reading a DMA area nothing fills: scePadInfoAct (0x2a7948),
+scePadInfoComb (0x2a7a60), scePadSetActDirect (0x2a7d68) and scePadInfoPressMode (0x2a8068), named by hand from
+their code and libpad's order (recomp/mgp4_symbols_reviewed.txt). Unnamed, the game saw no pressure-sensitive buttons
+and never drove the motors. Named, it enters pressure mode (the twelve pressures read with the sticks) and sends the
+actuators twice a frame through a race (scePadSetActDirect, BozoEngine's rumble to a gamepad). scePadGetButtonMask
+(0x2a7f08) stays the game's: BozoEngine has no answer for it and the game was not seen calling it.
+In a race Cross is the throttle and the left stick steers (`scripts/routes/race.txt` then Cross held and the stick
+pushed: the bike leaves the grid, turns, and runs into the wall).
+
 ### A race: VU1 programs translated at build time (2026-12-09)
 
 `scripts/routes/race.txt` goes on from the main menu: Arcade, MotoGP class, the Yamaha, Phakisa, the grid; the race
