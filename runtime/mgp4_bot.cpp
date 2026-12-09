@@ -44,6 +44,10 @@ namespace mgp4
             {
                 // Each point's speed limit from the line's bend there (the circle through the points 6 before and 6
                 // after; the tightest within 3): kBend * sqrt(radius) km/h, between 15 and 260.
+                if (const char *b = std::getenv("MGP4_BOT_BEND"))
+                    kBend = static_cast<float>(std::atof(b));
+                if (const char *b = std::getenv("MGP4_BOT_BRAKING"))
+                    kBraking = static_cast<float>(std::atof(b));
                 const size_t n = line_.size();
                 std::vector<float> radius(n, 1e6f);
                 for (size_t i = 0; i < n && n > 12; ++i)
@@ -186,7 +190,7 @@ namespace mgp4
 
             bozo::libs::PadInput *script_;
             const uint8_t *ram_;
-            static constexpr float kBend = 10.0f, kBraking = 2.0f; // km/h per sqrt(unit); km/h per unit of braking
+            float kBend = 10.0f, kBraking = 2.0f; // km/h per sqrt(unit); km/h per unit of braking
             std::vector<Point> line_;
             std::vector<float> bend_;
             uint64_t from_;

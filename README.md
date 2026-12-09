@@ -41,8 +41,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | The title's idle demo (studio shots, helmet camera, heat haze) | ✅ |
 | Options (save / load, rider data, controller layouts, screen, sound) | ✅ |
 | 16:9 (Options, Screen, Screen Type) | ✅ the window turns 16:9 while it is set, as a widescreen TV would |
-| Route bot, first stage: boot to a Time Trial at Phakisa, the out-lap ridden by an autopilot across the timing line, the race state traced every frame and compared with the last good run (`scripts/route_time_trial.sh`) | ✅ |
-| Route bot: a whole Time Trial lap | 🚧 the autopilot runs wide into the pit entry at the first hairpin |
+| Route bot: boot to a Time Trial at Phakisa and a whole lap ridden by an autopilot along the trail image's line (1:58), the race state traced every frame and compared with the last good run (`scripts/route_time_trial.sh`) | ✅ |
 | The other modes: Season, Time Trial, Challenge, Training, Paddock, split-screen VS | ✅ |
 | Online (Internet, Network Configuration) | ❌ out of scope; choosing them restarts the game, as a console without a network adapter comes back |
 | Memory-card saves (kept in `%APPDATA%\Moto_GP4_Recomp`) | ✅ |
