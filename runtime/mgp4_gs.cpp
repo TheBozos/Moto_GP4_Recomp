@@ -113,7 +113,7 @@ namespace mgp4::gs
         // ---- The registers -------------------------------------------------------------------------------------------
         struct Context
         {
-            uint64_t tex0 = 0, tex1 = 0, clamp = 0, xyoffset = 0, alpha = 0, test = 0, frame = 0, zbuf = 0, scissor = 0;
+            uint64_t tex0 = 0, tex1 = 0, clamp = 0, xyoffset = 0, alpha = 0, test = 0, frame = 0, zbuf = 0, scissor = 0, fba = 0;
         };
         struct State
         {
@@ -291,10 +291,10 @@ namespace mgp4::gs
                 }
             c.texture = t;
             c.stamp = stamp;
-            // MGP4_DUMP_TEXTURES=<frame>:<folder>: that frame's decoded textures as PAM files (RGBA, alpha doubled
+            // MGP4_DUMP_TEXTURES=<frame>:<folder>: the textures decoded from that frame on as PAM files (RGBA, alpha doubled
             // from the GS's 0x80), named by TEX0 (study).
             static const char *dump = std::getenv("MGP4_DUMP_TEXTURES");
-            if (dump && g_frame == std::strtoull(dump, nullptr, 0))
+            if (dump && g_frame >= std::strtoull(dump, nullptr, 0))
                 if (const char *dir = std::strchr(dump, ':'))
                 {
                     char name[512];
@@ -332,6 +332,7 @@ namespace mgp4::gs
             std::shared_ptr<const Texture> texture;
             uint64_t key = ~0ull;
             int fixAlpha = -1;
+            float clip[4] = {0, 0, 0, 0}; // SCISSOR, in the screen's pixels
             std::vector<Vertex> vertices;
         } g_batch;
         constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -347,6 +348,7 @@ namespace mgp4::gs
             if (!g_batch.vertices.empty() && g_inFrame)
             {
                 auto &r = bozo::render::Renderer::instance();
+                r.setClip(g_batch.clip[0], g_batch.clip[1], g_batch.clip[2], g_batch.clip[3]);
                 if (g_batch.texture)
                     r.draw(g_batch.material, kIdentity, g_batch.vertices.data(), static_cast<uint32_t>(g_batch.vertices.size()), g_batch.texture);
                 else
@@ -354,6 +356,54 @@ namespace mgp4::gs
                 ++g_counts.batches;
             }
             g_batch.vertices.clear();
+        }
+
+        // Draws that reach each pixel at most once: TEST.DATE passing where alpha bit 7 is clear, FBA setting it as they
+        // write (the race's bike shadow: overlapping triangles, one darkening). The renderer tests DATE against a copy
+        // per batch, so a batch's overlaps would stack: instead the run is drawn opaque into an image of its own,
+        // against the frame's depth, and that image blended over the frame once when the run ends.
+        constexpr uint8_t kOnceImage = 9;
+        bool g_onceRun = false;
+        Material g_onceBlend;
+
+        void finishOnce()
+        {
+            if (!g_onceRun)
+                return;
+            g_onceRun = false;
+            if (!g_inFrame)
+                return;
+            Material m = g_onceBlend;
+            m.target = 0;
+            m.frameDepth = false;
+            m.fromFrame = 1;
+            m.source = kOnceImage;
+            m.textured = true;
+            m.textureFunction = Material::TextureFunction::Decal;
+            m.textureAlpha = true;
+            m.nearest = true;
+            m.depthTest = m.depthWrite = false;
+            m.destinationAlpha = Material::DestinationAlpha::Off;
+            m.alphaTest = false;
+            m.fog = false;
+            m.uvBounds[0] = m.uvBounds[1] = m.uvBounds[2] = m.uvBounds[3] = 0.0f;
+            const float w = g_screenWidth, h = g_screenHeight;
+            Vertex q[6];
+            const float corner[6][2] = {{0, 0}, {1, 0}, {0, 1}, {1, 0}, {1, 1}, {0, 1}};
+            for (int i = 0; i < 6; ++i)
+            {
+                q[i].x = corner[i][0] * w;
+                q[i].y = corner[i][1] * h;
+                q[i].z = 0.0f;
+                q[i].u = corner[i][0];
+                q[i].v = corner[i][1];
+                q[i].rgba = 0x80808080u;
+                q[i].fog = 1.0f;
+                q[i].q = 1.0f;
+            }
+            bozo::render::Renderer::instance().clearClip(); // (the run's own draws were clipped)
+            bozo::render::Renderer::instance().draw(m, kIdentity, q, 6);
+            ++g_counts.batches;
         }
 
         // The batch's fixed alpha (ALPHA's FIX, for its equations with C = FIX): the vertices' alpha, the texture's not
@@ -429,6 +479,30 @@ namespace mgp4::gs
             m.fog = (attrs >> 5) & 1;
             m.fogColour = static_cast<uint32_t>(g_s.fogcol & 0xFFFFFF);
             m.lines = (attrs & 7) == 1 || (attrs & 7) == 2;
+            // FRAME.FBMSK: a channel whose bits are all masked keeps the target's (32-bit formats: R G B A bytes). A
+            // draw that writes the alpha byte writes its own As there, as the GS does: the race marks with alpha
+            // passes (RGB masked) where the bike's shadow may fall, and the shadow is drawn with TEST.DATE.
+            const uint32_t fbmsk = static_cast<uint32_t>(c.frame >> 32);
+            m.colourMask = 0;
+            for (uint32_t i = 0; i < 4; ++i)
+                if (((fbmsk >> (8 * i)) & 0xFFu) != 0xFFu)
+                    m.colourMask |= static_cast<uint8_t>(1u << i);
+            m.frameAlpha = (m.colourMask >> 3) & 1;
+            // ATST NEVER: every pixel fails; AFAIL 1 FB_ONLY writes the colour and not depth, 2 ZB_ONLY depth only,
+            // 3 RGB_ONLY the colour but alpha and not depth (KEEP's draws are dropped in emit).
+            if ((c.test & 1) && ((c.test >> 1) & 7) == 0)
+            {
+                const uint32_t afail = (c.test >> 12) & 3;
+                if (afail == 1 || afail == 3)
+                    m.depthWrite = false;
+                if (afail == 2)
+                    m.colourMask = 0;
+                if (afail == 3)
+                    m.colourMask &= 7u;
+            }
+            // TEST.DATE (bit 14), DATM (bit 15): the draw passes where the target's alpha bit 7 is 0 (DATM 0) or 1.
+            if ((c.test >> 14) & 1)
+                m.destinationAlpha = (c.test >> 15) & 1 ? Material::DestinationAlpha::Set : Material::DestinationAlpha::Clear;
             return m;
         }
 
@@ -479,15 +553,21 @@ namespace mgp4::gs
         {
             uint32_t blocks = 0x80;
             uint64_t lastFrame = 0;
+            uint32_t psm = 0;
         };
         std::map<uint32_t, TargetInfo> g_targetInfo;
 
-        bool inTarget(uint32_t tbp)
+        // (A texture in the alpha byte, PSMT8H / T4HL / T4HH, is not a 24-bit target's picture: a CT24 draw leaves that
+        // byte alone. The race copies its frame as CT24 to FBP 0x70, over the road's T4HL textures.)
+        bool inTarget(uint32_t tbp, uint32_t tpsm)
         {
+            const bool alphaByte = tpsm == 0x1b || tpsm == 0x24 || tpsm == 0x2c;
             for (uint32_t t : g_targetFbps)
             {
                 const auto it = g_targetInfo.find(t);
                 const TargetInfo info = it != g_targetInfo.end() ? it->second : TargetInfo{0x80, g_frame};
+                if (alphaByte && info.psm == 0x01)
+                    continue;
                 if (info.lastFrame + 2 >= g_frame && tbp >= t && tbp < t + info.blocks)
                     return true;
             }
@@ -509,21 +589,23 @@ namespace mgp4::gs
             // MGP4_TRACE_PRIMS=<frame>: that frame's primitives, one line each (study).
             static const uint64_t tracePrims = [] { const char *e = std::getenv("MGP4_TRACE_PRIMS"); return e ? std::strtoull(e, nullptr, 0) : 0ull; }();
             if (tracePrims && g_frame == tracePrims)
-                std::printf("[mgp4:prim] type %u attrs %03llx FRAME %llx TEX0 %llx (%.1f,%.1f) (%.1f,%.1f) rgba %08x uv (%.1f,%.1f) screens %zu alpha %llx test %llx v2 (%.1f,%.1f)\n",
+                std::printf("[mgp4:prim] type %u attrs %03llx FRAME %llx TEX0 %llx (%.1f,%.1f) (%.1f,%.1f) rgba %08x uv (%.1f,%.1f) screens %zu alpha %llx test %llx v2 (%.1f,%.1f) z %.0f zbuf %llx\n",
                             type, (unsigned long long)(attrs & 0x7ff), (unsigned long long)c.frame,
                             (unsigned long long)c.tex0, v[0].x, v[0].y, v[type == 6 ? 1 : 0].x, v[type == 6 ? 1 : 0].y,
-                            v[0].rgba, v[0].u, v[0].v, g_screenFbps.size(), (unsigned long long)c.alpha, (unsigned long long)c.test, v[type == 6 ? 1 : 2].x, v[type == 6 ? 1 : 2].y);
+                            v[0].rgba, v[0].u, v[0].v, g_screenFbps.size(), (unsigned long long)c.alpha, (unsigned long long)c.test, v[type == 6 ? 1 : 2].x, v[type == 6 ? 1 : 2].y, double(v[type == 6 ? 1 : 0].z), (unsigned long long)c.zbuf);
             if (!validFrame(c.frame))
             {
                 ++g_counts.skipped;
                 return;
             }
-            // FBMSK covering the colour bits: the draw only writes destination alpha, which the native picture
-            // keeps none of (the race's full-screen alpha passes would otherwise paint over the scene).
-            if (((c.frame >> 32) & 0x00FFFFFFu) == 0x00FFFFFFu)
+            // ATE with ATST NEVER and AFAIL KEEP, or FBMSK and ZMSK holding everything: the draw changes nothing.
             {
-                ++g_counts.skipped;
-                return;
+                const uint32_t ate = c.test & 1, atst = (c.test >> 1) & 7, afail = (c.test >> 12) & 3;
+                if (ate && atst == 0 && afail == 0)
+                {
+                    ++g_counts.skipped;
+                    return;
+                }
             }
             g_lastFbp = fbp;
             if (!g_screenFbps.empty() && std::find(g_screenFbps.begin(), g_screenFbps.end(), fbp) == g_screenFbps.end())
@@ -534,7 +616,7 @@ namespace mgp4::gs
                     const uint32_t fbw = (c.frame >> 16) & 0x3F, psm = (c.frame >> 24) & 0x3F;
                     const uint32_t height = static_cast<uint32_t>((c.scissor >> 48) & 0x7FF) + 1u;
                     const uint32_t bytes = fbw * 64u * height * (psm == 0x02 || psm == 0x0a ? 2u : 4u);
-                    g_targetInfo[fbp] = TargetInfo{std::max(1u, (bytes + 255u) / 256u), g_frame};
+                    g_targetInfo[fbp] = TargetInfo{std::max(1u, (bytes + 255u) / 256u), g_frame, psm};
                 }
                 ++g_targetDraws;
                 if (traceTargets())
@@ -545,7 +627,7 @@ namespace mgp4::gs
             const bool previousFrame = ((attrs >> 4) & 1) && tbp != fbp && isScreen(tbp);
             if (previousFrame && g_noPreviousFrame)
                 return;
-            if (((attrs >> 4) & 1) && !previousFrame && inTarget(tbp))
+            if (((attrs >> 4) & 1) && !previousFrame && inTarget(tbp, static_cast<uint32_t>(c.tex0 >> 20) & 0x3Fu))
             {
                 ++g_targetDraws;
                 if (traceTargets())
@@ -566,11 +648,34 @@ namespace mgp4::gs
             std::shared_ptr<const Texture> tex = textured && !previousFrame ? texture(c.tex0) : nullptr;
             const uint64_t key = (attrs & 0x7F8) ^ (c.tex0 * 31) ^ (c.alpha * 131) ^ (c.test * 1031) ^ (c.clamp * 7) ^
                                  (c.tex1 * 3) ^ (uint64_t(type == 1 || type == 2) << 63) ^ (tex ? tex->version << 40 : 0) ^
-                                 (uint64_t(previousFrame) << 62);
+                                 (uint64_t(previousFrame) << 62) ^ ((c.frame >> 32) * 0x9E3779B97F4A7C15ull) ^
+                                 (c.scissor * 0xC2B2AE3D27D4EB4Full);
             if (key != g_batch.key || tex != g_batch.texture)
             {
                 flush();
                 g_batch.material = material(c, attrs);
+                const bool once = ((c.test >> 14) & 3) == 1 && (c.fba & 1) && !previousFrame;
+                if (!once)
+                    finishOnce();
+                else
+                {
+                    if (!g_onceRun)
+                        g_onceBlend = g_batch.material;
+                    g_onceRun = true;
+                    Material &m = g_batch.material;
+                    m.target = kOnceImage;
+                    m.frameDepth = true;
+                    m.targetWidth = m.targetHeight = 0;
+                    m.blend = Material::Blend::Opaque;
+                    m.frameAlpha = true;
+                    m.colourMask = 0xF;
+                    m.destinationAlpha = Material::DestinationAlpha::Off;
+                    m.depthWrite = false;
+                    // Toward the camera by 2^16 of Z24: the shadow lies on the road, whose first (T4HL) pass is a little
+                    // nearer than the shadow's mesh; without it the shadow is hidden under the bike.
+                    m.depthOffsetSlope = 1.0f;
+                    m.depthOffsetUnits = 65536.0f;
+                }
                 if (previousFrame)
                 {
                     g_batch.material.fromFrame = 1;
@@ -579,6 +684,12 @@ namespace mgp4::gs
                     g_batch.material.uvBounds[2] = g_batch.material.uvBounds[3] = 0.0f;
                 }
                 g_batch.fixAlpha = g_fixAlpha;
+                // SCISSOR (X0, X1, Y0, Y1, 11 bits each): the screen's pixels the draw may touch (the bike select's
+                // 3D, its depth reset and backdrop included, stays inside its Display panel).
+                g_batch.clip[0] = float(c.scissor & 0x7FF);
+                g_batch.clip[2] = float(((c.scissor >> 16) & 0x7FF) + 1);
+                g_batch.clip[1] = float((c.scissor >> 32) & 0x7FF);
+                g_batch.clip[3] = float(((c.scissor >> 48) & 0x7FF) + 1);
                 g_batch.texture = tex;
                 g_batch.key = key;
             }
@@ -985,6 +1096,8 @@ namespace mgp4::gs
             case 0x43: g_s.ctx[1].alpha = d; break;
             case 0x47: g_s.ctx[0].test = d; break;
             case 0x48: g_s.ctx[1].test = d; break;
+            case 0x4a: g_s.ctx[0].fba = d; break;
+            case 0x4b: g_s.ctx[1].fba = d; break;
             case 0x4c: g_s.ctx[0].frame = d; break;
             case 0x4d: g_s.ctx[1].frame = d; break;
             case 0x4e: g_s.ctx[0].zbuf = d; break;
@@ -1051,6 +1164,7 @@ namespace mgp4::gs
         screen.depthMax = g_depthMax;
         r.beginFrame(screen);
         g_inFrame = true;
+        g_onceRun = false;
         ++g_frame;
         g_batch.key = ~0ull;
         g_batch.texture.reset();
@@ -1117,6 +1231,7 @@ namespace mgp4::gs
     void endFrame()
     {
         flush();
+        finishOnce();
         if (traceOffset())
         {
             std::printf("[mgp4:offset] frame %llu:", static_cast<unsigned long long>(g_frame));

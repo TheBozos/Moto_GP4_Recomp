@@ -35,7 +35,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Title screen | ✅ |
 | Main menu (pad input; first-run questions answered) | ✅ |
 | Single Player, Arcade, bike and circuit select | ✅ |
-| A race: track, bikes, HUD (VU1 programs translated at build time) | ✅ (some effects missing) |
+| A race: track, bikes, shadows, HUD (VU1 programs translated at build time) | ✅ (some effects missing) |
 | Options, the other modes | ⏳ |
 | Save states, memory-card saves | ⏳ |
 | Linux build | ⏳ |

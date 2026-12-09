@@ -168,10 +168,17 @@ Things that mattered:
   program's registers, so its kicks were garbage: FRAME `b28e0e7eb2e250e3` and the like).
 - Render targets (128 x 64 at FBP 0x1f0 / 0x1f4, a frame copy at 0x70) are sized from FBW and the scissor and forgotten
   after two frames; a FRAME with a width over 32 or a non-colour PSM is a stray write and not drawn.
-- FBMSK covering the colour bits is an alpha-only pass (the shadow's destination-alpha stencil): not drawn.
-- AFAIL FB_ONLY with blending: the alpha test drops nothing (the road's layers).
-Missing: the destination-alpha test (DATE) that confines the bike's shadow, render-target sampling; the road looks
-greener than expected and the bike-select floor is white (not checked against hardware).
+- FBMSK is the renderer's colour mask (an RGB-masked pass writes alpha only); a draw writing the alpha byte writes
+  its As. ATST NEVER follows AFAIL (KEEP drops the draw, FB_ONLY keeps depth, ZB_ONLY writes depth only), and AFAIL
+  FB_ONLY with blending drops nothing (the road's layers). TEST.DATE is the renderer's destination-alpha test.
+- The bike's shadow is drawn with DATE and FBA (each pixel darkened once, however its triangles overlap). The renderer
+  tests DATE against a copy per batch, so such a run goes opaque into auxiliary image 9 against the frame's depth
+  (2^16 of Z24 toward the camera: the road's first pass is a little nearer than the shadow's mesh) and is blended over
+  the frame once when it ends.
+- A texture in the alpha byte (PSMT8H, T4HL, T4HH) is not a 24-bit target's picture: the race copies its frame as CT24
+  to FBP 0x70 over the road's T4HL textures (the road was the green of its second pass alone).
+- SCISSOR clips each draw (the bike select's 3D, its depth reset and backdrop, stay inside its Display panel).
+Missing: render-target sampling (draws reading a target's colour are left out).
 
 ## Stages
 
