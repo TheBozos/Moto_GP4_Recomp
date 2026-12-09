@@ -5,7 +5,7 @@ Addresses are EE virtual addresses in `SLUS_211.59` unless said otherwise. Every
 
 ## Engine
 
-BozoEngine **0.7.47** (the latest release on 2026-12-08), pinned in `cmake/bozo_engine.json` and fetched into `BozoEngine/`
+BozoEngine **0.7.49** (released 2026-12-09 with the gaps this port met: native IRX pools and imports in 0.7.48, free-running timers and VPU-STAT in 0.7.49), pinned in `cmake/bozo_engine.json` and fetched into `BozoEngine/`
 by `cmake/bozo_engine_fetch.cmake` (the TMB/Shinobido scheme); `-DBOZO_ENGINE_DIR=<tree>` builds on another tree.
 
 ## The disc (checked 2026-12-08)
@@ -65,12 +65,13 @@ SPU2 or DMA registers directly**, everything goes through libsd/cdvdman/ioman an
 | `LGAUD` | `lgaud` | **usbd** modload sifcmd sifman thbase thevent thsemap ... | a USB audio device driver (headset, for online voice) |
 | `LGVID` | `lgvid` | **usbd** ... | a USB video device driver (camera); `NET.ELF` only |
 
-Engine coverage (BozoEngine 0.7.47, `runtime/native/compiled_libraries.cpp`, `docs/native-irx.md`), for the native-IRX path:
+Engine coverage (BozoEngine 0.7.47, updated for 0.7.49; `runtime/native/compiled_libraries.cpp`, `docs/native-irx.md`), for the native-IRX path:
 - covered: libsd (all imports go to the native libsd), sifcmd, sifman, thbase, thevent, thsemap, timrman, intrman, loadcore,
   sysmem 4/5, module-to-module exports (NUSNDSTR -> nuFile), cdvdman with `useNativeDiscFiles()`.
-- **missing for NUFILE**: `thfpool` (fixed pools) and `thvpool` (variable pools) entirely; ioman beyond open/close/read/lseek
-  (4/5/6/8): 7, 10..16, 26 (to read: whether NUFILE only imports them or calls them); a few sysclib ordinals (5, 6, 21 to check).
-  These are SDK contracts, so they belong in the engine: to request from its maintainers, not to fork.
+- were missing, now in the engine: `thfpool` / `thvpool`, `ExitDeleteThread`, `RotateThreadReadyQueue`,
+  `sceSifGetNextRequest`, sysclib `toupper` / `tolower` / `strchr` (0.7.48: TheBozos/BozoEngine#285); a hard timer started
+  with no handler (0.7.49: TheBozos/BozoEngine#287). The ioman ordinals beyond open/close/read/lseek are imported, not called
+  so far.
 - `LGAUD`: answer as loaded (no USB on the engine); voice chat is online-only.
 - `--mute` does not call the audio provider, which also advances compiled IOP modules: with NUSNDSTR/NUFILE compiled the game
   would stall muted (as CoD's STREAM.IRX did). Headless runs use `--wav <scratch>` or a null sink, not `--mute`.
@@ -98,12 +99,55 @@ of code generated at run time (no writes to `.text`, no cache flushes found yet:
 Save names: `BASLUS-21159System` (+ `/BASLUS-21159System/*`, `I*`), `BASLUS-21159R%02d`, `BASLUS-21159T%02d`,
 `BASLUS-21159F%02d` (replays? time-trial ghosts? to read). `SYS_NET.ICO`/`ICON.SYS` in `CNF/` belong to the network config.
 
+## Boot to the title screen (2026-12-09)
+
+What stood between the first frames and the title, in the order the boot met it. Nothing is emulated: each answer is a
+native one, at the game's own function where it can be (`runtime/mgp4_port.cpp` and siblings).
+
+- **NUFI / NUFE.** NUFILE binds the EE service `NUFE` (0x4e554645); the game registers it with `sceSifRegisterRpc`
+  (0x2b0e90). `runtime/mgp4_sif.cpp` keeps the registration in BozoEngine's SIF table and runs the generated handler
+  (0x28a960) on its own context inside an out-call; a `SignalSema` from inside it (0x28e5b4) is deferred to the
+  out-call's end.
+- **Module search.** `sceSifSearchModuleByName` (0x2b5ad8) answers from the loads recorded (`mcserv` found).
+- **GIF packets.** A GIF packet is made pending after its kick (0x30e4b0); BozoEngine completes the transfer at the
+  kick, so the packet is completed there (0x266e04) as the DMAC handler (0x267284) would have.
+- **Movies.** The movie object's start (0x1b5130, 0x1b5318) and exit (0x1b5540) are answered as finished: no IPU
+  model. Native movies (libmpeg 3.1 under the game's nuMpeg layer, `GP4MOVIE.bin`) are a later stage.
+- **Temp textures.** 0x278f80 saves GS pages ("Temp Texture from GS size:%d page") with `sceGsExecStoreImage`, 64
+  pixels wide, 60 pages at a time: answered from the GS reader's memory (`gs::storeImage`).
+- **NUSOUND's delay** (0x52870 in the module: usec, prescale): a hard timer allocated, started with no handler and
+  polled. The IOP clock does not move with the modules' work, so the delay is native and over at once. (The engine
+  now lets a handler-less timer run free and answers a VPU-STAT read with 0: BozoEngine 0.7.49.)
+- **VU0.** The game uploads one VU0 program through VIF0: the CNT block at .vutext 0x344b20 (MPG 256 pairs at 0, 103
+  at 0x800) and the RET tag at 0x345690 (8 pairs at 0, the jump table). It calls entries 0x10 (0x132758), 0x20
+  (0x132748) and 0x30 (0x250b00); `Bike::CFlagMan` uses it each frame. `tools/mgp4_vu0_gen.py` translates them to C++
+  at build time (Registry::vu0Program), with VU0's data memory instructions (LQ / SQ / LQI / SQI / LQD / SQD / ILW /
+  ISW / ILWR / ISWR / MTIR) added to the shared pair translator.
+- **The card monitor.** Thread 4 (entry 0x295000, priority 24) checks both card ports in a loop while checks are on
+  (`sceMcGetInfo`, `sceMcSync`). On the PS2 each check is an IOP round trip; natively it takes no time, the loop never
+  yields the clock and the main thread waits for a vblank that never comes. Each check (its unlock, `SignalSema` from
+  0x2950ec) is given 4 ms of EE time.
+- **Frame end.** The main loops (`ym::CMainLoop`, `Ng::CVsyncFramingLoop`: virtual 0x260efc) wait on the semaphore
+  the sync-V callback (0x260d98) signals, and never call `sceGsSyncV`. The engine's frame ends at that wait
+  (`WaitSema` returning to 0x260f54), not at 0x260efc's entry: a thread that blocked there goes on in the generated
+  code and never comes through the override again.
+
+### Drawing
+
+The game writes the DMA registers itself (no libdma). Traced with `MGP4_TRACE_DMA=<n>` (`runtime/mgp4_dma.cpp`):
+the front end is PATH2 (VIF1 DIRECT) and PATH3 (GIF chains) only, no VU1 microprogram; VIF1 kicks at 0x30e1e0, GIF at
+0x30e25c (normal) and 0x30e2e8 (chain). Each transfer is read as it starts and its GIF packets go to the GS reader
+(`runtime/mgp4_gs.cpp`, EyeToy_Recomp's, renamed), whose primitives become BozoEngine renderer draws; the renderer is
+switched on (`setEnabled`, `setPresentsAlone`) by the port. The front end draws with context 2, 512 x 448 (XYOFFSET
+1792, 1824), from T4 / T8 textures with CT32 palettes in a temp area at block 0x2d80 sent every frame.
+`MGP4_TRACE_PRIMS=<frame>` lists a frame's primitives.
+
 ## Stages
 
 1. Extract the disc (`scripts/extract_iso.sh`), check the executable. **Done 2026-12-08.**
 2. Symbol map (`scripts/symbols.sh <reference.elf>...`): library names matched from other games' executables, then read by hand.
 3. Recompile with bozo-recomp; vtables from RTTI as explicit entries; unresolved jumps and code inside data listed and handled.
-4. Runtime: answer each kernel and library call the game makes; `LoadExecPS2` answered; first frame, then the title, menus, gameplay.
+4. Runtime: answer each kernel and library call the game makes; `LoadExecPS2` answered; first frame, then the title, menus, gameplay. **Title screen reached 2026-12-09** (above).
 5. IOP: NUFILE, NUSOUND, NUSNDSTR through native IRX; the engine gaps above requested.
 6. Native drawing and sound, movies, save states, memory cards.
 
