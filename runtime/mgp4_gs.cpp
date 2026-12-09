@@ -333,6 +333,8 @@ namespace mgp4::gs
             uint64_t key = ~0ull;
             int fixAlpha = -1;
             float clip[4] = {0, 0, 0, 0}; // SCISSOR, in the screen's pixels
+            float scaleX = 1.0f, scaleY = 1.0f; // a target's pixels over the screen (the renderer maps it onto its image)
+            float uvWidth = 0.0f, uvHeight = 0.0f; // a sampled image's size in texels (0: the screen's)
             std::vector<Vertex> vertices;
         } g_batch;
         constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -427,8 +429,13 @@ namespace mgp4::gs
                     m.blend = Material::Blend::Additive;
                 else if (a == 0 && b == 2 && cc == 1 && d == 1)
                     m.blend = Material::Blend::AdditiveByDestination;
-                else if (cc == 2 && a == 0 && ((b == 1 && d == 1) || (b == 2 && d == 1)) &&
-                         ((c.alpha >> 32) & 0xFF) < 0x80)
+                else if (cc == 2 && a == 0 && b == 2 && d == 1)
+                {
+                    // Cs * FIX + Cd: additive by FIX at any FIX (0x80 is 1.0; the race's reflections add their image so).
+                    g_fixAlpha = static_cast<int>(std::min<uint64_t>((c.alpha >> 32) & 0xFF, 0x80));
+                    m.blend = Material::Blend::Additive;
+                }
+                else if (cc == 2 && a == 0 && b == 1 && d == 1 && ((c.alpha >> 32) & 0xFF) < 0x80)
                 {
                     // FIX (bits 32-39) below 0x80 instead of an alpha: (Cs - Cd) * FIX + Cd a blend by FIX, Cs * FIX + Cd
                     // an additive one: the vertices carry FIX as their alpha, the texture's not read. At 0x80 and up
@@ -509,13 +516,13 @@ namespace mgp4::gs
         void addVertex(const GsVertex &g, const Texture *t)
         {
             Vertex v;
-            v.x = g.x;
-            v.y = g.y;
+            v.x = g.x * g_batch.scaleX;
+            v.y = g.y * g_batch.scaleY;
             v.z = g.z;
-            if (g_batch.material.fromFrame) // the previous frame: u, v in its GS pixels, over the picture
+            if (g_batch.material.fromFrame) // the previous frame or a target's image: u, v in its GS pixels
             {
-                v.u = g.u / g_screenWidth;
-                v.v = g.v / g_screenHeight;
+                v.u = g.u / (g_batch.uvWidth > 0.0f ? g_batch.uvWidth : g_screenWidth);
+                v.v = g.v / (g_batch.uvHeight > 0.0f ? g_batch.uvHeight : g_screenHeight);
             }
             else
             {
@@ -533,8 +540,8 @@ namespace mgp4::gs
         // and each frame is drawn into the one not shown. A primitive whose texture is the other shown buffer samples
         // the previous frame (Beat Freak's fade-in draws a mesh over it): the renderer's previous presentation
         // (Material::kPreviousFrame), no copy of the GS's memory. A primitive drawn into a buffer that is never shown
-        // is left out (its target remembered), and so is one whose texture lies in such a target: none of the game's
-        // pictures seen so far does either.
+        // goes into that target's auxiliary image, and one whose texture starts at a target samples the image (the
+        // race's and bike select's reflection maps); one whose texture starts inside a target is left out.
         std::vector<uint32_t> g_screenFbps, g_targetFbps; // FRAME's FBP in blocks
         uint32_t g_lastFbp = 0;
         uint64_t g_targetDraws = 0;
@@ -554,12 +561,41 @@ namespace mgp4::gs
             uint32_t blocks = 0x80;
             uint64_t lastFrame = 0;
             uint32_t psm = 0;
+            uint32_t width = 0, height = 0; // pixels: FBW x 64 by the scissor's height
+            uint8_t image = 0;              // the renderer's auxiliary image drawn into (1..7)
         };
+        // Targets get the renderer's auxiliary images 1..7, the least recently drawn one reused past seven.
+        uint8_t imageFor(uint32_t fbp, std::map<uint32_t, TargetInfo> &infos)
+        {
+            TargetInfo &mine = infos[fbp];
+            if (mine.image)
+                return mine.image;
+            bool used[8] = {};
+            for (const auto &[f, info] : infos)
+                if (info.image && info.lastFrame + 2 >= mine.lastFrame)
+                    used[info.image] = true;
+            uint8_t image = 0;
+            for (uint8_t i = 1; i < 8 && !image; ++i)
+                if (!used[i])
+                    image = i;
+            if (!image) // all recent: the oldest
+            {
+                uint64_t oldest = ~0ull;
+                for (const auto &[f, info] : infos)
+                    if (info.image && info.lastFrame < oldest)
+                        oldest = info.lastFrame, image = info.image;
+            }
+            for (auto &[f, info] : infos)
+                if (info.image == image)
+                    info.image = 0;
+            mine.image = image;
+            return image;
+        }
         std::map<uint32_t, TargetInfo> g_targetInfo;
 
         // (A texture in the alpha byte, PSMT8H / T4HL / T4HH, is not a 24-bit target's picture: a CT24 draw leaves that
         // byte alone. The race copies its frame as CT24 to FBP 0x70, over the road's T4HL textures.)
-        bool inTarget(uint32_t tbp, uint32_t tpsm)
+        bool inTarget(uint32_t tbp, uint32_t tpsm, uint32_t *base = nullptr)
         {
             const bool alphaByte = tpsm == 0x1b || tpsm == 0x24 || tpsm == 0x2c;
             for (uint32_t t : g_targetFbps)
@@ -569,7 +605,11 @@ namespace mgp4::gs
                 if (alphaByte && info.psm == 0x01)
                     continue;
                 if (info.lastFrame + 2 >= g_frame && tbp >= t && tbp < t + info.blocks)
+                {
+                    if (base)
+                        *base = t;
                     return true;
+                }
             }
             return false;
         }
@@ -608,31 +648,51 @@ namespace mgp4::gs
                 }
             }
             g_lastFbp = fbp;
+            // A draw into a buffer that is never shown: into the target's auxiliary image, at the target's size.
+            uint8_t toImage = 0;
+            uint32_t targetW = 0, targetH = 0;
             if (!g_screenFbps.empty() && std::find(g_screenFbps.begin(), g_screenFbps.end(), fbp) == g_screenFbps.end())
             {
                 if (std::find(g_targetFbps.begin(), g_targetFbps.end(), fbp) == g_targetFbps.end())
                     g_targetFbps.push_back(fbp);
-                {
-                    const uint32_t fbw = (c.frame >> 16) & 0x3F, psm = (c.frame >> 24) & 0x3F;
-                    const uint32_t height = static_cast<uint32_t>((c.scissor >> 48) & 0x7FF) + 1u;
-                    const uint32_t bytes = fbw * 64u * height * (psm == 0x02 || psm == 0x0a ? 2u : 4u);
-                    g_targetInfo[fbp] = TargetInfo{std::max(1u, (bytes + 255u) / 256u), g_frame, psm};
-                }
+                const uint32_t fbw = (c.frame >> 16) & 0x3F, psm = (c.frame >> 24) & 0x3F;
+                const uint32_t height = static_cast<uint32_t>((c.scissor >> 48) & 0x7FF) + 1u;
+                const uint32_t bytes = fbw * 64u * height * (psm == 0x02 || psm == 0x0a ? 2u : 4u);
+                TargetInfo &info = g_targetInfo[fbp];
+                if (info.width != std::max(1u, fbw) * 64u || info.height != height)
+                    info.image = 0; // (a new size: another picture)
+                info.blocks = std::max(1u, (bytes + 255u) / 256u);
+                info.lastFrame = g_frame;
+                info.psm = psm;
+                info.width = std::max(1u, fbw) * 64u;
+                info.height = height;
+                toImage = imageFor(fbp, g_targetInfo);
+                targetW = info.width;
+                targetH = info.height;
                 ++g_targetDraws;
                 if (traceTargets())
                     ++g_targetTrace[{0, c.frame, (attrs >> 4) & 1 ? c.tex0 : 0, c.alpha, attrs & 0x7FF}];
-                return;
             }
             const uint32_t tbp = static_cast<uint32_t>(c.tex0 & 0x3FFF);
             const bool previousFrame = ((attrs >> 4) & 1) && tbp != fbp && isScreen(tbp);
             if (previousFrame && g_noPreviousFrame)
                 return;
-            if (((attrs >> 4) & 1) && !previousFrame && inTarget(tbp, static_cast<uint32_t>(c.tex0 >> 20) & 0x3Fu))
+            // A texture that is a target's picture (from its first block): its auxiliary image, sampled as the GS reads
+            // its pixels. One starting inside a target is still left out.
+            uint8_t fromImage = 0;
+            uint32_t sampledW = 0, sampledH = 0;
+            uint32_t base = 0;
+            if (((attrs >> 4) & 1) && !previousFrame && inTarget(tbp, static_cast<uint32_t>(c.tex0 >> 20) & 0x3Fu, &base))
             {
                 ++g_targetDraws;
                 if (traceTargets())
                     ++g_targetTrace[{1, c.frame, c.tex0, c.alpha, attrs & 0x7FF}];
-                return;
+                const auto it = g_targetInfo.find(base);
+                if (tbp != base || it == g_targetInfo.end() || !it->second.image || base == fbp)
+                    return;
+                fromImage = it->second.image;
+                sampledW = it->second.width;
+                sampledH = it->second.height;
             }
             if (type == 0 || type == 7) // points: none of the game's visible pictures (counted)
             {
@@ -645,16 +705,17 @@ namespace mgp4::gs
             if (traceTex && g_frame == traceTex && type >= 3 && type <= 5)
                 ++g_texTrace[{c.tex0, c.clamp, c.alpha, attrs}];
             const bool textured = (attrs >> 4) & 1;
-            std::shared_ptr<const Texture> tex = textured && !previousFrame ? texture(c.tex0) : nullptr;
+            std::shared_ptr<const Texture> tex = textured && !previousFrame && !fromImage ? texture(c.tex0) : nullptr;
             const uint64_t key = (attrs & 0x7F8) ^ (c.tex0 * 31) ^ (c.alpha * 131) ^ (c.test * 1031) ^ (c.clamp * 7) ^
                                  (c.tex1 * 3) ^ (uint64_t(type == 1 || type == 2) << 63) ^ (tex ? tex->version << 40 : 0) ^
                                  (uint64_t(previousFrame) << 62) ^ ((c.frame >> 32) * 0x9E3779B97F4A7C15ull) ^
-                                 (c.scissor * 0xC2B2AE3D27D4EB4Full);
+                                 (c.scissor * 0xC2B2AE3D27D4EB4Full) ^ (uint64_t(toImage) << 56) ^ (uint64_t(fromImage) << 52) ^
+                                 (uint64_t(fbp) << 20);
             if (key != g_batch.key || tex != g_batch.texture)
             {
                 flush();
                 g_batch.material = material(c, attrs);
-                const bool once = ((c.test >> 14) & 3) == 1 && (c.fba & 1) && !previousFrame;
+                const bool once = ((c.test >> 14) & 3) == 1 && (c.fba & 1) && !previousFrame && !toImage;
                 if (!once)
                     finishOnce();
                 else
@@ -683,6 +744,27 @@ namespace mgp4::gs
                     g_batch.material.uvBounds[0] = g_batch.material.uvBounds[1] = 0.0f;
                     g_batch.material.uvBounds[2] = g_batch.material.uvBounds[3] = 0.0f;
                 }
+                g_batch.scaleX = g_batch.scaleY = 1.0f;
+                g_batch.uvWidth = g_batch.uvHeight = 0.0f;
+                if (toImage)
+                {
+                    Material &m = g_batch.material;
+                    m.target = toImage;
+                    m.targetWidth = static_cast<uint16_t>(targetW);
+                    m.targetHeight = static_cast<uint16_t>(targetH);
+                    g_batch.scaleX = g_screenWidth / float(targetW);
+                    g_batch.scaleY = g_screenHeight / float(targetH);
+                }
+                if (fromImage)
+                {
+                    Material &m = g_batch.material;
+                    m.fromFrame = 1;
+                    m.source = fromImage;
+                    m.nearest = !((c.tex1 >> 5) & 1);
+                    m.uvBounds[0] = m.uvBounds[1] = m.uvBounds[2] = m.uvBounds[3] = 0.0f;
+                    g_batch.uvWidth = float(sampledW);
+                    g_batch.uvHeight = float(sampledH);
+                }
                 g_batch.fixAlpha = g_fixAlpha;
                 // SCISSOR (X0, X1, Y0, Y1, 11 bits each): the screen's pixels the draw may touch (the bike select's
                 // 3D, its depth reset and backdrop included, stays inside its Display panel).
@@ -690,6 +772,10 @@ namespace mgp4::gs
                 g_batch.clip[2] = float(((c.scissor >> 16) & 0x7FF) + 1);
                 g_batch.clip[1] = float((c.scissor >> 32) & 0x7FF);
                 g_batch.clip[3] = float(((c.scissor >> 48) & 0x7FF) + 1);
+                g_batch.clip[0] *= g_batch.scaleX;
+                g_batch.clip[2] *= g_batch.scaleX;
+                g_batch.clip[1] *= g_batch.scaleY;
+                g_batch.clip[3] *= g_batch.scaleY;
                 g_batch.texture = tex;
                 g_batch.key = key;
             }

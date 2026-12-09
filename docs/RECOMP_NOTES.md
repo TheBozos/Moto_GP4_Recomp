@@ -178,7 +178,11 @@ Things that mattered:
 - A texture in the alpha byte (PSMT8H, T4HL, T4HH) is not a 24-bit target's picture: the race copies its frame as CT24
   to FBP 0x70 over the road's T4HL textures (the road was the green of its second pass alone).
 - SCISSOR clips each draw (the bike select's 3D, its depth reset and backdrop, stay inside its Display panel).
-Missing: render-target sampling (draws reading a target's colour are left out).
+- Render targets: a draw into a buffer never shown goes into one of the renderer's auxiliary images 1..7 (the target's
+  FBW x 64 by its scissor height, its own depth), and a texture starting at a target's first block samples that image
+  (u, v in its pixels). The race and the bike select render their bikes' reflection maps so (128 x 64 at FBP 0x1f0 /
+  0x1f4) and add them with ALPHA Cs x FIX + Cd, additive at any FIX (FIX 0x80 is 1.0).
+- The shadow was missing in two of about a dozen runs at the same frame (not tied to a rebuild); not found yet.
 
 ## Stages
 
