@@ -87,6 +87,17 @@ Engine coverage (BozoEngine 0.7.47, updated for 0.7.49; `runtime/native/compiled
 | `BGM_NPS.BIN` | 110,409,728 | `NPSF` headers (0x1000 bytes): stereo, interleave 0x800, 44100 Hz, a loop point, a name (`SELECT.wav`) |
 | `CHEERNPS.BIN` | 2,465,792 | `NPSF`, mono, 8000 Hz |
 
+Audio, checked against the disc (a window run's `--wav`, the menu route then a race):
+- An `NPSF` stream's header is 0x800 bytes (the 0x1000 at +4 is not its size); its data, 0x800 left then 0x800 right,
+  starts at +0x800. NUSNDSTR plays it on core 1's voices 23 (left, ring 0x5010) and 22 (right, ring 0x6010), pitch
+  0xeb3, two 0x800 halves each, the loop flags set in IOP memory before each transfer (0x5697c: 6, 2 ... 2; 0x56a28:
+  2, 2 ... 3). The menu music (SELECT.wav) comes out sample for sample as the disc's (correlation 0.999 both
+  channels), the race's (BGM02) the same; menu sounds play on their presses.
+- In a window run the host holds the sound to the PC's clock (FreeHost::holdToHostTime): the game's 59.94 Hz frames
+  give 0.1 % more sound than a 60 Hz host lives (squeezed, a steady drift in a recording), and a load's leap of the
+  game's clock is skipped with a cross-fade (2 to 34 ms at a menu's confirm). Both are the engine's, not the game's.
+- The race's grid (engines at full) saturates now and then (0.3 % of its samples), as the SPU2's mix does.
+
 ## The interpreted UI layer
 
 `swg::ASContext<stx::lwallocator<char,0>>` with `MovieClip`, `MovieClipHandler`, `KeyHandler`, `MathHandler`, `SoundObject`,
