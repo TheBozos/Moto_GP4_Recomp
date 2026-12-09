@@ -367,12 +367,14 @@ namespace mgp4::gs
         constexpr uint8_t kOnceImage = 9;
         bool g_onceRun = false;
         Material g_onceBlend;
+        uint32_t g_onceRuns = 0, g_onceVertices = 0; // this frame's (MGP4_TRACE_ONCE=1: printed at its end)
 
         void finishOnce()
         {
             if (!g_onceRun)
                 return;
             g_onceRun = false;
+            ++g_onceRuns;
             if (!g_inFrame)
                 return;
             Material m = g_onceBlend;
@@ -783,6 +785,8 @@ namespace mgp4::gs
                 g_batch.key = key;
             }
             const Texture *t = tex.get();
+            if (g_onceRun)
+                g_onceVertices += type == 6 ? 6 : 3;
             switch (type)
             {
             case 1: case 2: // a line: its two ends
@@ -1321,6 +1325,11 @@ namespace mgp4::gs
     {
         flush();
         finishOnce();
+        static const bool traceOnce = std::getenv("MGP4_TRACE_ONCE") != nullptr;
+        if (traceOnce && (g_onceRuns || g_frame % 60 == 0))
+            std::printf("[mgp4:once] frame %llu: %u runs, %u vertices%c", static_cast<unsigned long long>(g_frame), g_onceRuns,
+                        g_onceVertices, 10);
+        g_onceRuns = g_onceVertices = 0;
         if (traceOffset())
         {
             std::printf("[mgp4:offset] frame %llu:", static_cast<unsigned long long>(g_frame));

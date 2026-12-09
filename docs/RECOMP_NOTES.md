@@ -182,7 +182,10 @@ Things that mattered:
   FBW x 64 by its scissor height, its own depth), and a texture starting at a target's first block samples that image
   (u, v in its pixels). The race and the bike select render their bikes' reflection maps so (128 x 64 at FBP 0x1f0 /
   0x1f4) and add them with ALPHA Cs x FIX + Cd, additive at any FIX (FIX 0x80 is 1.0).
-- The shadow was missing in two of about a dozen runs at the same frame (not tied to a rebuild); not found yet.
+- The shadow was missing in two runs before the render targets and the STQ fix landed, and in none of 21 runs since
+  (each identical: one once-run of 2766 vertices a frame, the same pixels). MGP4_TRACE_ONCE=1 prints each frame's
+  once-runs, to catch it if it comes back.
+- STQ textures interpolate in perspective (Material::useQ with each vertex's Q); affine, the race's verges smeared.
 
 ## Stages
 
