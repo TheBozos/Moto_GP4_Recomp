@@ -10,7 +10,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 ![Platform](https://img.shields.io/badge/platform-Windows%20(Linux%20later)-1b8cff)
 ![Compiler](https://img.shields.io/badge/compiler-GCC%20%7C%20Clang-1b8cff)
 ![Based on](https://img.shields.io/badge/based%20on-BozoEngine-17a35b)
-![Status](https://img.shields.io/badge/status-title%20screen-e0a100)
+![Status](https://img.shields.io/badge/status-main%20menu-e0a100)
 
 </div>
 
@@ -33,7 +33,8 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Port build (`mgp4-headless`, `motogp4`) linked against BozoEngine | ✅ |
 | Boot, memory-card check, logos | ✅ (movies skipped) |
 | Title screen | ✅ |
-| Menus | ⏳ |
+| Main menu (pad input; first-run questions answered) | ✅ |
+| Single Player, Options, the other menus | ⏳ |
 | Gameplay | ⏳ |
 | Save states, memory-card saves | ⏳ |
 | Linux build | ⏳ |

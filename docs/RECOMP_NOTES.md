@@ -142,6 +142,14 @@ switched on (`setEnabled`, `setPresentsAlone`) by the port. The front end draws 
 1792, 1824), from T4 / T8 textures with CT32 palettes in a temp area at block 0x2d80 sent every frame.
 `MGP4_TRACE_PRIMS=<frame>` lists a frame's primitives.
 
+### To the main menu (2026-12-09)
+
+Pad input needed nothing from the port: BozoEngine answers libpad (PADMAN is not loaded natively) from the window's
+devices or a frame-keyed script (`--pad-script FILE`). `scripts/routes/main_menu.txt` goes from boot to the main menu
+on a fresh memory card: START at the title (frame 1000), then Cross on the three first-run questions (first time in the
+series, auto-save, the time trial ghost's auto-save: each answered with the default, NO). The main menu shows by frame
+~3000; the D-pad moves its highlight.
+
 ## Stages
 
 1. Extract the disc (`scripts/extract_iso.sh`), check the executable. **Done 2026-12-08.**
