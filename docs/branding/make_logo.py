@@ -1,5 +1,5 @@
 """The Bozos' logo (python make_logo.py), Twisted Metal: Black's variant (python make_logo.py tmb), Valkyrie Profile 2:
-Silmeria's (python make_logo.py vp2s) The Lord of the Rings: The Third Age's (python make_logo.py tta) and Onimusha: Warlords' (python make_logo.py oni): a clown face
+Silmeria's (python make_logo.py vp2s) The Lord of the Rings: The Third Age's (python make_logo.py tta) Onimusha: Warlords' (python make_logo.py oni) and MotoGP 4's (python make_logo.py mgp4): a clown face
 drawn from retro console shapes (cross and triangle eyes, a round red nose, square teeth), on the PS2 BIOS blue with boot
 towers, in RecompWatcher's colours. Writes PNGs: the icon, the wordmark, a banner; vp2s and tta also write the game
 window's icon (port/app/vp2s.ico, runtime/app/tta.ico, runtime/app/onimusha.ico). From TMB_Recomp's docs/branding/make_logo.py, as VP2S_Recomp has it.
@@ -94,13 +94,16 @@ def glow_shape(canvas, draw_fn, blur, strength=1.0):
     canvas.alpha_composite(g)
 
 
-def clown(canvas, cx, cy, r, fire=False, wings=False, ring=False, kabuto=False):
+def clown(canvas, cx, cy, r, fire=False, wings=False, ring=False, kabuto=False, racer=False):
     """The clown face, centred at (cx, cy), radius r (in canvas pixels). fire: flames for hair and no hat (Twisted Metal:
     Black's variant); wings: a winged helmet, no puffs and no hat (Valkyrie Profile 2's); ring: a dark rider's hood and a
     glowing gold ring above it, no puffs and no hat (The Third Age's)."""
     lw = max(2, int(r * 0.075))
     if fire:
         fire_hair(canvas, cx, cy, r)
+    if racer:
+        race_helmet_back(canvas, cx, cy, r)
+        fire = True  # no puffs, no hat (the helmet's shell is round the head)
     if kabuto:
         kabuto_back(canvas, cx, cy, r)
         fire = True  # no puffs, no hat (the helmet's bowl is drawn over the head)
@@ -129,6 +132,8 @@ def clown(canvas, cx, cy, r, fire=False, wings=False, ring=False, kabuto=False):
         hood_front(canvas, cx, cy, r)
     if kabuto:
         kabuto_front(canvas, cx, cy, r)
+    if racer:
+        race_helmet_front(canvas, cx, cy, r)
     d = ImageDraw.Draw(canvas)
     # Small cone hat in the accent violet, a pompom on top.
     hx, hy = cx, cy - r * 0.86
@@ -218,15 +223,18 @@ def icon(px):
 
 
 def wordmark(w, h, transparent, title='THE BOZOS', subtitle='PS2 RECOMPILATION  ·  BOUBOU666 & ARZAROTH', fire=False, title_size=0.33,
-             wings=False, ring=False, kabuto=False):
+             wings=False, ring=False, kabuto=False, racer=False):
     W, H = w * SS, h * SS
     img = Image.new('RGBA', (W, H), (0, 0, 0, 0)) if transparent else background(W, H).convert('RGBA')
     if not transparent:
         img.alpha_composite(towers(H * 0.55, W, H, H * 1.04, 16, seed=11, dim=0.55))
     cr = H * 0.25
-    helmet = fire or wings or ring or kabuto
-    clown(img, H * 0.62, H * (0.64 if kabuto else 0.62 if helmet else 0.58), cr * (0.86 if kabuto else 0.92 if helmet else 1.0),
-          fire=fire, wings=wings, ring=ring, kabuto=kabuto)
+    helmet = fire or wings or ring or kabuto or racer
+    if racer:
+        img.alpha_composite(checker_strip(W, H, H * 0.1, H * 0.035))
+    clown(img, H * 0.62, H * (0.56 if racer else 0.64 if kabuto else 0.62 if helmet else 0.58),
+          cr * (0.86 if kabuto else 0.76 if racer else 0.92 if helmet else 1.0),
+          fire=fire, wings=wings, ring=ring, kabuto=kabuto, racer=racer)
     ox, oy = int(H * 1.1), int(H * 0.10)
     tw, th = int(W - ox), int(H * 0.55)
     # The title as large as title_size allows, smaller when it would not fit the space right of the clown.
@@ -522,18 +530,138 @@ def icon_oni(px):
     bg.putalpha(mask)
     return bg.resize((px, px), Image.LANCZOS)
 
+# MotoGP 4: a full-face racing helmet (dark shell, red racing stripes, a raised smoked visor, a chin bar) and two
+# checkered flags crossed behind it. Generic shapes only.
+SHELL = (26, 28, 46)
+SHELL_RIM = (96, 104, 150)
+VISOR = (70, 92, 160)
+VISOR_LIT = (190, 214, 255)
+CHECK_DARK = (16, 18, 30)
+POLE = (176, 192, 226)
+
+
+def checkered_flag(canvas, base, angle, r, side):
+    """A checkered flag on a pole leaning out by angle (degrees from upright), the cloth flying outwards, waving."""
+    a = math.radians(angle)
+    ux, uy = math.sin(a), -math.cos(a)
+    length = r * 2.6
+    top = (base[0] + ux * length, base[1] + uy * length)
+    d = ImageDraw.Draw(canvas)
+    d.line([base, top], fill=POLE + (255,), width=max(2, int(r * 0.07)))
+    d.ellipse([top[0] - r * 0.07, top[1] - r * 0.07, top[0] + r * 0.07, top[1] + r * 0.07], fill=POLE + (255,))
+    # The cloth: a grid hanging from the pole's top, across (outwards) and down the pole.
+    cols, rows = 6, 4
+    cw, ch = r * 0.95, r * 0.7
+    ax, ay = side * math.cos(a * 0.4), math.sin(a * 0.4) * side * 0.4  # outwards, a little tilted
+    dx, dy = -ux, -uy  # down the pole
+
+    def at(u, v):
+        wave = math.sin(u * math.pi * 1.6) * r * 0.1 * u
+        x = top[0] + ax * u * cw + dx * (v * ch + r * 0.05) - dx * wave
+        y = top[1] + ay * u * cw + dy * (v * ch + r * 0.05) - dy * wave + wave
+        return (x, y)
+
+    def cloth(dd):
+        for i in range(cols):
+            for j in range(rows):
+                u0, u1, v0, v1 = i / cols, (i + 1) / cols, j / rows, (j + 1) / rows
+                quad = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]
+                dd.polygon(quad, fill=(INK if (i + j) % 2 == 0 else CHECK_DARK) + (255,))
+    glow_shape(canvas, cloth, r * 0.08, 0.7)
+
+
+def checker_strip(w, h, height, cell):
+    """A faint finish-line strip along the banner's bottom."""
+    layer = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    y0 = h - height
+    n = int(w / cell) + 1
+    for i in range(n):
+        for j in range(int(height / cell) + 1):
+            if (i + j) % 2 == 0:
+                d.rectangle([i * cell, y0 + j * cell, (i + 1) * cell, y0 + (j + 1) * cell], fill=INK + (46,))
+    return layer
+
+
+def race_helmet_back(canvas, cx, cy, r):
+    """Behind the head: a red glow, two checkered flags crossed behind, then the helmet's shell (dark, red centre stripe
+    with violet pinstripes, a glowing rim) round the face opening."""
+    aura = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+    ImageDraw.Draw(aura).ellipse([cx - r * 1.7, cy - r * 1.8, cx + r * 1.7, cy + r * 1.5], fill=CIRCLE + (70,))
+    canvas.alpha_composite(aura.filter(ImageFilter.GaussianBlur(r * 0.4)))
+    for side in (-1, 1):
+        checkered_flag(canvas, (cx - side * r * 0.35, cy + r * 0.7), side * 30, r, side)
+    box = [cx - r * 1.3, cy - r * 1.42, cx + r * 1.3, cy + r * 1.25]
+
+    def shell(dd):
+        dd.ellipse(box, fill=SHELL + (255,))
+    glow_shape(canvas, shell, r * 0.1, 0.8)
+    layer = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    sw = r * 0.2
+    d.rectangle([cx - sw, box[1], cx + sw, cy], fill=CIRCLE + (255,))
+    for side in (-1, 1):
+        x = cx + side * sw * 1.6
+        d.rectangle([x - r * 0.04, box[1], x + r * 0.04, cy], fill=ACCENT + (255,))
+        # Side stripes, sweeping back past the face.
+        d.polygon([(cx + side * r * 1.02, cy - r * 0.2), (cx + side * r * 1.32, cy - r * 0.45),
+                   (cx + side * r * 1.32, cy - r * 0.25), (cx + side * r * 1.02, cy + r * 0.02)], fill=CIRCLE + (255,))
+    mask = Image.new('L', canvas.size, 0)
+    ImageDraw.Draw(mask).ellipse(box, fill=255)
+    layer.putalpha(Image.composite(layer.getchannel('A'), Image.new('L', canvas.size, 0), mask))
+    canvas.alpha_composite(layer)
+    ImageDraw.Draw(canvas).arc(box, 0, 360, fill=SHELL_RIM + (255,), width=max(2, int(r * 0.05)))
+
+
+def race_helmet_front(canvas, cx, cy, r):
+    """Over the face: the smoked visor, raised up onto the brow (a highlight along it, a pivot each side), and the chin
+    bar closing the opening under the grin (vents, a red edge)."""
+    d = ImageDraw.Draw(canvas)
+    vbox = [cx - r * 1.08, cy - r * 1.12, cx + r * 1.08, cy + r * 0.2]
+    d.chord(vbox, 192, 348, fill=VISOR + (235,))
+    d.arc([vbox[0] + r * 0.12, vbox[1] + r * 0.1, vbox[2] - r * 0.12, vbox[3]], 210, 300, fill=VISOR_LIT + (220,),
+          width=max(2, int(r * 0.05)))
+    d.arc(vbox, 192, 348, fill=SHELL_RIM + (255,), width=max(2, int(r * 0.04)))
+    for side in (-1, 1):
+        px, py, pr = cx + side * r * 1.0, cy - r * 0.42, r * 0.1
+        d.ellipse([px - pr, py - pr, px + pr, py + pr], fill=SHELL_RIM + (255,), outline=SHELL + (255,))
+    box = [cx - r * 1.3, cy - r * 1.42, cx + r * 1.3, cy + r * 1.25]
+    d.chord(box, 40, 140, fill=SHELL + (255,))
+    ccy = (box[1] + box[3]) / 2
+    ry = (box[3] - box[1]) / 2
+    edge = ccy + ry * math.sin(math.radians(40))
+    half = (box[2] - box[0]) / 2 * math.cos(math.radians(40))
+    d.line([(cx - half, edge), (cx + half, edge)], fill=CIRCLE + (255,), width=max(2, int(r * 0.06)))
+    for k in (-1, 0, 1):
+        x = cx + k * r * 0.22
+        d.line([(x, edge + r * 0.14), (x, edge + r * 0.3)], fill=SHELL_RIM + (255,), width=max(2, int(r * 0.06)))
+    d.arc(box, 0, 360, fill=SHELL_RIM + (255,), width=max(2, int(r * 0.05)))
+
+
+def icon_mgp4(px):
+    """MotoGP 4: the Bozos clown in a racing helmet, checkered flags crossed behind, on the team's PS2 blue."""
+    W = px * SS
+    bg = background(W, W).convert('RGBA')
+    bg.alpha_composite(towers(W * 0.4, W, W, W * 1.02, 9))
+    bg.alpha_composite(checker_strip(W, W, W * 0.09, W * 0.045))
+    clown(bg, W / 2, W * 0.58, W * 0.18, racer=True)
+    bg = scanlines(bg, SS * 3)
+    mask = Image.new('L', (W, W), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, W - 1, W - 1], radius=W * 0.18, fill=255)
+    bg.putalpha(mask)
+    return bg.resize((px, px), Image.LANCZOS)
+
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'mgp4':
-    # MotoGP 4's starting logo: the team clown with the game's name. Make it the game's own (a variant like the ones above:
-    # the clown plus a few generic shapes from the game, no game art) and rerun: python make_logo.py mgp4
-    big = icon(1024)
+    # MotoGP 4's logo: the team clown in a racing helmet, checkered flags behind; the window's icon at the usual sizes.
+    big = icon_mgp4(1024)
     big.save(os.path.join(OUT, 'mgp4_icon_1024.png'))
-    icon(256).save(os.path.join(OUT, 'mgp4_icon_256.png'))
+    icon_mgp4(256).save(os.path.join(OUT, 'mgp4_icon_256.png'))
     app = os.path.join(os.path.dirname(os.path.dirname(OUT)), 'runtime', 'app')
     os.makedirs(app, exist_ok=True)
     big.save(os.path.join(app, 'motogp4.ico'), sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
     wordmark(2000, 600, False, title='MOTOGP 4', subtitle='NATIVE PC PORT  \u00b7  THE BOZOS',
-             title_size=0.26).save(os.path.join(OUT, 'mgp4_banner.png'))
+             title_size=0.26, racer=True).save(os.path.join(OUT, 'mgp4_banner.png'))
     print('mgp4 done')
     sys.exit(0)
 
