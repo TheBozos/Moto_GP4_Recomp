@@ -322,6 +322,10 @@ namespace mgp4
             g_skipping = !enabled();
             if (g_skipping)
                 return skipStart(ram, ctx, object);
+            // MGP4_MOVIE_NUMBER=<n>: movie n where the intro (19) plays (study: the staff roll, 20..23, and the others
+            // play from a bonus menu the game unlocks later).
+            if (const char *n = std::getenv("MGP4_MOVIE_NUMBER"); n && ctx->r[9].sw[0] == 19)
+                ctx->r[9].ud[0] = std::strtoul(n, nullptr, 0);
             func_0x1b5130(ram, ctx, rt);
         }
         void movieStartFile(uint8_t *ram, R5900Context *ctx, Runtime *rt)

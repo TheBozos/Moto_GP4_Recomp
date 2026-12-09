@@ -123,6 +123,11 @@ native one, at the game's own function where it can be (`runtime/mgp4_port.cpp` 
   staff roll and others; the sound (movies 19 on) is SPU ADPCM, 0x2000 bytes a block, 0x1000 left then 0x1000 right,
   44100 Hz (0x2b9ee4), resampled to the mixer's 48 kHz into the port stream. A window run plays them; a headless or
   scripted run skips them (its routes count frames from boot), and MGP4_MOVIES=1 / 0 forces either.
+  Movies 20, 21 and 22 are the 125cc, 250cc and MotoGP championship endings, with the game's congratulations typed
+  over them, and 23 the staff roll, with the game's credit lists scrolling over it. 24 to 30 are the other bonus
+  movies. They play from a gallery's menu actions 95..106 (0x1a9f14..: movies 20..23, 19, 24..30), a menu the game
+  unlocks later. MGP4_MOVIE_NUMBER=<n> plays movie n where the intro plays, for checking them: 20 to 23 play whole
+  with their sound and text, and the game goes on to the title.
 - **Temp textures.** 0x278f80 saves GS pages ("Temp Texture from GS size:%d page") with `sceGsExecStoreImage`, 64
   pixels wide, 60 pages at a time: answered from the GS reader's memory (`gs::storeImage`).
 - **NUSOUND's delay** (0x52870 in the module: usec, prescale): a hard timer allocated, started with no handler and
