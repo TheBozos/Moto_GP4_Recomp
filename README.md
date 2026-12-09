@@ -31,7 +31,8 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Whole program recompiled by bozo-recomp | ✅ |
 | Library symbol map for the executable | ✅ |
 | Port build (`mgp4-headless`, `motogp4`) linked against BozoEngine | ✅ |
-| Boot, memory-card check, logos | ✅ (movies skipped) |
+| Boot, memory-card check, logos | ✅ |
+| Movies: the intro with its sound, the circuit previews (native MPEG-2 decoding, no IPU) | ✅ |
 | Title screen | ✅ |
 | Main menu (pad input; first-run questions answered) | ✅ |
 | Single Player, Arcade, bike and circuit select | ✅ |

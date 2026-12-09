@@ -111,8 +111,18 @@ native one, at the game's own function where it can be (`runtime/mgp4_port.cpp` 
 - **Module search.** `sceSifSearchModuleByName` (0x2b5ad8) answers from the loads recorded (`mcserv` found).
 - **GIF packets.** A GIF packet is made pending after its kick (0x30e4b0); BozoEngine completes the transfer at the
   kick, so the packet is completed there (0x266e04) as the DMAC handler (0x267284) would have.
-- **Movies.** The movie object's start (0x1b5130, 0x1b5318) and exit (0x1b5540) are answered as finished: no IPU
-  model. Native movies (libmpeg 3.1 under the game's nuMpeg layer, `GP4MOVIE.bin`) are a later stage.
+- **Movies** (`runtime/mgp4_movie.cpp`). The movie object (0x1b5130 starts movie n of the table at 0x568150: sector
+  offsets in `GP4MOVIE.BIN`) is the only caller of the game's nuMpeg layer (decoder threads over libmpeg 3.1 that drive
+  the IPU), through eleven functions (0x2b92ec..0x2b9f80), answered natively: BozoEngine's MPEG-2 decoder (FFmpeg)
+  makes each picture, written into nuMpeg's buffer in 16 x 16 RGBA macroblocks, column by column, which the game's
+  draw (0x1b5600) uploads and draws itself (so the staff roll's text still goes over it). "A picture is ready"
+  (0x2b9c84) is answered yes on every frame one is held: the draw uploads and draws only then. The wrappers that
+  reach nuMpeg by a tail jump (0x1b5470, 0x1b5498, 0x1b54c0) are answered too. Pictures are paced at two vblanks each.
+  `GP4MOVIE.BIN`: 0x4000-byte blocks, a 0x40-byte header (+0 type: 0 video, 1 sound; +8 payload bytes; +12 set on a
+  movie's last block). Movies 0..18 are the circuit previews (192 x 144, silent), 19 the intro (512 x 448), 20.. the
+  staff roll and others; the sound (movies 19 on) is SPU ADPCM, 0x2000 bytes a block, 0x1000 left then 0x1000 right,
+  44100 Hz (0x2b9ee4), resampled to the mixer's 48 kHz into the port stream. A window run plays them; a headless or
+  scripted run skips them (its routes count frames from boot), and MGP4_MOVIES=1 / 0 forces either.
 - **Temp textures.** 0x278f80 saves GS pages ("Temp Texture from GS size:%d page") with `sceGsExecStoreImage`, 64
   pixels wide, 60 pages at a time: answered from the GS reader's memory (`gs::storeImage`).
 - **NUSOUND's delay** (0x52870 in the module: usec, prescale): a hard timer allocated, started with no handler and

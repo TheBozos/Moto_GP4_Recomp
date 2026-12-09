@@ -98,6 +98,7 @@ int main(int argc, char **argv)
         }
     }
     options.realTime = window;
+    mgp4::setMoviesByDefault(window && options.padScript.empty());
     options.gameTag = "SLUS-21159"; // a save state loads only into this game
     // MGP4_STALL_FIELDS=<n>: fields with no frame end before a run is stopped as stalled (debugging long loads).
     if (const char *v = std::getenv("MGP4_STALL_FIELDS"))
