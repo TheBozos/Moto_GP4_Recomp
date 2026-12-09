@@ -445,8 +445,19 @@ namespace mgp4::gs
                     g_fixAlpha = static_cast<int>((c.alpha >> 32) & 0xFF);
                     m.blend = b == 1 ? Material::Blend::Alpha : Material::Blend::Additive;
                 }
+                else if (a == 0 && b == 1 && d == 1)
+                    m.blend = Material::Blend::Alpha; // (Cs - Cd) * Ad or FIX + Cd: as the source alpha's
                 else
-                    m.blend = Material::Blend::Alpha;
+                {
+                    // Any other equation as the GS computes it (the renderer's GS blend): Cd * As (ALPHA 0x89, the demo's
+                    // helmet-camera visor darkening the picture at its edges) went black as a source-alpha blend.
+                    m.gsBlend = true;
+                    m.blendA = static_cast<uint8_t>(a);
+                    m.blendB = static_cast<uint8_t>(b);
+                    m.blendC = static_cast<uint8_t>(cc);
+                    m.blendD = static_cast<uint8_t>(d);
+                    m.blendFix = static_cast<uint8_t>((c.alpha >> 32) & 0xFF);
+                }
             }
             else
                 m.blend = Material::Blend::Opaque;
@@ -634,10 +645,11 @@ namespace mgp4::gs
             // MGP4_TRACE_PRIMS=<frame>: that frame's primitives, one line each (study).
             static const uint64_t tracePrims = [] { const char *e = std::getenv("MGP4_TRACE_PRIMS"); return e ? std::strtoull(e, nullptr, 0) : 0ull; }();
             if (tracePrims && g_frame == tracePrims)
-                std::printf("[mgp4:prim] type %u attrs %03llx FRAME %llx TEX0 %llx (%.1f,%.1f) (%.1f,%.1f) rgba %08x uv (%.1f,%.1f) screens %zu alpha %llx test %llx v2 (%.1f,%.1f) z %.0f zbuf %llx\n",
+                std::printf("[mgp4:prim] type %u attrs %03llx FRAME %llx TEX0 %llx (%.1f,%.1f) (%.1f,%.1f) rgba %08x uv (%.1f,%.1f) screens %zu alpha %llx test %llx v2 (%.1f,%.1f) z %.0f zbuf %llx fog %.2f fogcol %06llx\n",
                             type, (unsigned long long)(attrs & 0x7ff), (unsigned long long)c.frame,
                             (unsigned long long)c.tex0, v[0].x, v[0].y, v[type == 6 ? 1 : 0].x, v[type == 6 ? 1 : 0].y,
-                            v[0].rgba, v[0].u, v[0].v, g_screenFbps.size(), (unsigned long long)c.alpha, (unsigned long long)c.test, v[type == 6 ? 1 : 2].x, v[type == 6 ? 1 : 2].y, double(v[type == 6 ? 1 : 0].z), (unsigned long long)c.zbuf);
+                            v[0].rgba, v[0].u, v[0].v, g_screenFbps.size(), (unsigned long long)c.alpha, (unsigned long long)c.test, v[type == 6 ? 1 : 2].x, v[type == 6 ? 1 : 2].y, double(v[type == 6 ? 1 : 0].z), (unsigned long long)c.zbuf, double(v[0].fog),
+                            (unsigned long long)(g_s.fogcol & 0xFFFFFF));
             if (!validFrame(c.frame))
             {
                 ++g_counts.skipped;
@@ -710,12 +722,18 @@ namespace mgp4::gs
             if (traceTex && g_frame == traceTex && type >= 3 && type <= 5)
                 ++g_texTrace[{c.tex0, c.clamp, c.alpha, attrs}];
             const bool textured = (attrs >> 4) & 1;
-            std::shared_ptr<const Texture> tex = textured && !previousFrame && !fromImage ? texture(c.tex0) : nullptr;
+            // A texture that is the frame being drawn into (TBP its FRAME's, 32-bit): the GS reads the frame as drawn so
+            // far (the demo's heat haze: sprites sampling the picture under them, a little shifted). The renderer's copy
+            // of it (Material::sampleTarget), u, v in GS pixels; decoded from the GS's memory, which never holds the
+            // picture, the sprites were black blocks.
+            const uint32_t texPsm = static_cast<uint32_t>(c.tex0 >> 20) & 0x3Fu;
+            const bool ownFrame = textured && !toImage && tbp == fbp && (texPsm == 0x00 || texPsm == 0x01);
+            std::shared_ptr<const Texture> tex = textured && !previousFrame && !fromImage && !ownFrame ? texture(c.tex0) : nullptr;
             const uint64_t key = (attrs & 0x7F8) ^ (c.tex0 * 31) ^ (c.alpha * 131) ^ (c.test * 1031) ^ (c.clamp * 7) ^
                                  (c.tex1 * 3) ^ (uint64_t(type == 1 || type == 2) << 63) ^ (tex ? tex->version << 40 : 0) ^
                                  (uint64_t(previousFrame) << 62) ^ ((c.frame >> 32) * 0x9E3779B97F4A7C15ull) ^
                                  (c.scissor * 0xC2B2AE3D27D4EB4Full) ^ (uint64_t(toImage) << 56) ^ (uint64_t(fromImage) << 52) ^
-                                 (uint64_t(fbp) << 20);
+                                 (uint64_t(fbp) << 20) ^ (uint64_t(ownFrame) << 61);
             if (key != g_batch.key || tex != g_batch.texture)
             {
                 flush();
@@ -742,6 +760,8 @@ namespace mgp4::gs
                     m.depthOffsetSlope = 1.0f;
                     m.depthOffsetUnits = 65536.0f;
                 }
+                if (ownFrame)
+                    g_batch.material.sampleTarget = true;
                 if (previousFrame)
                 {
                     g_batch.material.fromFrame = 1;

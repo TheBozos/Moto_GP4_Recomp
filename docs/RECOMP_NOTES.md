@@ -196,6 +196,14 @@ Things that mattered:
   (each identical: one once-run of 2766 vertices a frame, the same pixels). MGP4_TRACE_ONCE=1 prints each frame's
   once-runs, to catch it if it comes back.
 - STQ textures interpolate in perspective (Material::useQ with each vertex's Q); affine, the race's verges smeared.
+- The title's idle demo (about two minutes on the title screen: studio shots of a bike, a helmet camera, a race):
+  - ALPHA forms other than (Cs - Cd) x C + Cd go through the renderer's GS blend (Material::gsBlend). The helmet
+    camera's visor draws Cd x As (0x89) to darken the picture at its edges; as a source-alpha blend it blacked the
+    whole picture out.
+  - A draw whose texture is the frame it draws into (TBP its FRAME's, 32-bit) samples the frame drawn so far
+    (Material::sampleTarget, u and v in GS pixels): the demo's heat haze, a few hundred sprites sampling the picture
+    under them a little shifted. Decoded from the GS's memory (which never holds the native picture), they were black
+    blocks.
 
 ## Stages
 
