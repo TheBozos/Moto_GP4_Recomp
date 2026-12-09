@@ -41,7 +41,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | The title's idle demo (studio shots, helmet camera, heat haze) | ✅ |
 | Options, the other modes | ⏳ |
 | Memory-card saves (kept in `%APPDATA%\Moto_GP4_Recomp`) | ✅ |
-| Save states | ⏳ |
+| Save states (F5 / F7, kept in `%APPDATA%\Moto_GP4_Recomp\states`) | ✅ |
 | Linux build | ⏳ |
 
 ## Building

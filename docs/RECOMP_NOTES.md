@@ -117,6 +117,23 @@ played game too). Checked: Options, Save / Load, Save, YES writes `BASLUS-21159S
 `icon.sys`, `motogp.ico`, an `I...` file) and answers "Save completed."; a fresh boot on that card shows LOADING after
 the title and goes straight to the main menu, the first-run questions skipped.
 
+## Save states (checked 2026-12-09)
+
+BozoEngine saves the EE, its memory, the kernel and libraries; the port's section (`mgp4`, runtime/mgp4_audio.cpp
+installState) adds what it alone holds: the sound modules' IOP host, the native GS reader's local memory and registers
+(gs::serialize: textures uploaded once, the frame buffers' places learnt) and VU1's and VIF1's state (vu1::state: the
+race's programs are sent once). The last two existed but were not registered, so a loaded state kept the GS memory and
+VU1 of the run it was loaded into. States saved before them end after the sound part (`sectionLeft`). No state is saved
+while a movie plays (its decoder is not saved: the save is refused with "a movie is playing"), and a state loaded during
+one closes the player. In a window F5 / F7 save and load slots in `%APPDATA%\Moto_GP4_Recomp\states`.
+
+Checked, hidden runs, `--save-state FILE --save-state-at N`, then `--load-state FILE [--load-state-at N]`:
+- A race (the race route, Cross held from 5200, saved at 6000) loaded at boot: the cycle counts at 6060, 6120 and
+  6180 are those of the run that saved it, and the pictures at 6060 and 6180 are identical to the pixel.
+- The Single Player menu (saved at 3300): the picture at 3400 identical.
+- With movies on, a save at frame 600 (the intro) writes nothing; the race state loaded at 600 closes the intro and
+  its frames at 6060 and 6180 are again identical.
+
 ## Boot to the title screen (2026-12-09)
 
 What stood between the first frames and the title, in the order the boot met it. Nothing is emulated: each answer is a

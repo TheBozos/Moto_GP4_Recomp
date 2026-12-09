@@ -3,6 +3,8 @@
 // The game reaches them through SIF RPC as on the console's IOP; no IOP is modelled. From CoD:WaW's runtime/cod5_audio.cpp.
 #include "mgp4_audio_modules.h"
 #include "mgp4_port.h"
+#include "mgp4_gs.h"
+#include "mgp4_vu1.h"
 #include "bozo/libs/guest.h"
 #include "bozo/libs/libraries.h"
 #include "bozo/port.h"
@@ -256,9 +258,30 @@ namespace mgp4
         };
     }
 
+    // The port's save-state section: what the engine's own sections do not hold. The sound modules' IOP host (its
+    // memory, tasks, RPC servers, libsd and the mixer); the native GS reader's local memory and registers (the title
+    // and the race upload some textures once, and the frame buffers' places are learnt); VU1's registers and memory
+    // and VIF1's (the race's programs are sent once a race). States saved before the GS and VU1 parts end after the
+    // sound. A movie's decoder is not saved: no state while one plays.
     void installState(bozo::state::Sections &sections)
     {
-        sections.add({"mgp4", [](bozo::state::Archive &a) { sound->serialize(a); },
-                      [] { return sound ? sound->unsaveable() : std::string(); }});
+        sections.add({"mgp4",
+                      [](bozo::state::Archive &a)
+                      {
+                          if (a.loading())
+                              closeMovieForLoad();
+                          sound->serialize(a);
+                          if (!a.loading() || a.sectionLeft() > 0)
+                          {
+                              gs::serialize(a);
+                              vu1::state(a);
+                          }
+                      },
+                      []
+                      {
+                          if (moviePlaying())
+                              return std::string("a movie is playing");
+                          return sound ? sound->unsaveable() : std::string();
+                      }});
     }
 } // namespace mgp4

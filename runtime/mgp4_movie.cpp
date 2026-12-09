@@ -519,6 +519,14 @@ namespace mgp4
     } // namespace
 
     void setMoviesByDefault(bool play) { g_byDefault = play; }
+    bool moviePlaying() { return g_movie.open && !g_skipping; }
+    // A state loaded while a movie plays: states hold no movie (none is saved during one), so the player closes.
+    void closeMovieForLoad()
+    {
+        if (g_movie.open && !g_skipping)
+            std::printf("[mgp4:movie] closed by a loaded state\n");
+        g_movie = Movie{};
+    }
 
     void installMovies(bozo::port::Registry &r)
     {

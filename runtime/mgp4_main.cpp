@@ -72,6 +72,8 @@ int main(int argc, char **argv)
             dumpRam = argv[++i];
         else if (a == "--load-state" && i + 1 < argc)
             options.loadState = argv[++i];
+        else if (a == "--load-state-at" && i + 1 < argc) // the state loads at the end of that frame, not before the first
+            options.loadStateFrame = std::stoul(argv[++i]);
         else if (a == "--save-state" && i + 1 < argc)
             options.saveState = argv[++i];
         else if (a == "--save-state-at" && i + 1 < argc)
@@ -92,7 +94,7 @@ int main(int argc, char **argv)
         {
             std::fprintf(stderr, "Usage: motogp4 [--frames N] [--headless] [--elf FILE] [--iso FILE] [--card-dir DIR]\n"
                                  "               [--pad-script FILE] [--wav FILE] [--profile-io] [--quiet] [--mute]\n"
-                                 "               [--dump-ram FILE] [--load-state FILE] [--save-state FILE --save-state-at N]\n"
+                                 "               [--dump-ram FILE] [--load-state FILE [--load-state-at N]] [--save-state FILE --save-state-at N]\n"
                                  "               [--fullscreen] [--no-vsync] [--hidden] [--capture-dir DIR --capture-frame N]\n");
             return a == "--help" ? 0 : 2;
         }
