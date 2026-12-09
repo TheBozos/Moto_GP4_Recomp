@@ -117,13 +117,35 @@ played game too). Checked: Options, Save / Load, Save, YES writes `BASLUS-21159S
 `icon.sys`, `motogp.ico`, an `I...` file) and answers "Save completed."; a fresh boot on that card shows LOADING after
 the title and goes straight to the main menu, the first-run questions skipped.
 
+## Options and the other modes (checked 2026-12-09)
+
+Walked with pad scripts from a state saved on the main menu (`--load-state`; `--pad-script2` gives player 2 a script):
+- Options: Save / Load; Rider Data (name and nationality entry, gender, helmet with its 3D model, riding form);
+  Controller Configuration (the layout table); Screen (race screen items, screen adjust with its brightness steps,
+  screen type: 16:9 can be chosen, a race in it not yet seen); Sound (volume bars, output). All draw.
+- Single Player: Season (level, class text, Phakisa free practice), Time Trial (bike select, ghost list, the track),
+  Challenge (the grid of 50, challenge 1 against Biaggi), Paddock (Shop: riders for sale and the purchase prompt;
+  Theater: replay, movie and photo grids, locked on a fresh card; Garage: the 3D bike; History). Training (the
+  instructor, the basic-controls lesson on its own track). Multiplayer: split-screen VS with two players.
+- Found: Paddock failed after a state load ("native IOP call to an unbound EE RPC client"): NUFILE calls the game's EE
+  server NUFE back on its file reads, and the port's native NUFE was made only when the game registered it at boot, so
+  a state loaded at launch left it unbound. The port's state section now holds the EE servers (mgp4_sif.cpp,
+  serializeSif) and makes them again on load.
+- Training's restart: the sky fades to black a few frames before the rest (its mesh's colours fall to 0x020202) while
+  scenery with sky painted in its textures stays lit, in steps. The sky is a mesh added by the frame's alpha (ALPHA
+  0x58, FBMSK on alpha) after the scenery, then an alpha-only sprite resets the alpha. Not compared with a console.
+- Internet and Network Configuration ask to save, then the game shuts its systems down (state function 0x180740, in
+  the table at 0x5651a8) and calls LoadExecPS2 NET.ELF (or NETGUI2.ELF): the port ends the run there. Out of scope;
+  coming back as the console would (NET.ELF fails without an adapter and runs `SLUS_211.59` again with argv "2")
+  needs a reboot of the game with arguments, which BozoEngine does not have.
+
 ## Save states (checked 2026-12-09)
 
 BozoEngine saves the EE, its memory, the kernel and libraries; the port's section (`mgp4`, runtime/mgp4_audio.cpp
 installState) adds what it alone holds: the sound modules' IOP host, the native GS reader's local memory and registers
 (gs::serialize: textures uploaded once, the frame buffers' places learnt) and VU1's and VIF1's state (vu1::state: the
 race's programs are sent once). The last two existed but were not registered, so a loaded state kept the GS memory and
-VU1 of the run it was loaded into. States saved before them end after the sound part (`sectionLeft`). No state is saved
+VU1 of the run it was loaded into. The game's EE RPC servers made native services (NUFE) follow. States saved before them end after the sound part (`sectionLeft`). No state is saved
 while a movie plays (its decoder is not saved: the save is refused with "a movie is playing"), and a state loaded during
 one closes the player. In a window F5 / F7 save and load slots in `%APPDATA%\Moto_GP4_Recomp\states`.
 

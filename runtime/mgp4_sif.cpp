@@ -11,6 +11,7 @@
 #include "bozo/ee/dispatcher.h"
 #include "bozo/ee/kernel.h"
 #include "bozo/libs/libraries.h"
+#include "bozo/state.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -153,6 +154,33 @@ namespace mgp4
             ctx->pc = ra;
         }
     } // namespace
+
+    // The native EE services in a save state: they are made when the game registers its servers at boot, so a state
+    // loaded before that (or into a run that registered others) would leave the IOP's clients bound to nothing.
+    void serializeSif(bozo::state::Archive &a, bozo::libs::Libraries &libraries)
+    {
+        uint32_t count = static_cast<uint32_t>(g_servers.size());
+        bozo::state::io(a, count);
+        if (!a.loading())
+        {
+            for (auto &[service, server] : g_servers)
+                bozo::state::pod(a, server);
+            return;
+        }
+        auto *dispatcher = libraries.dispatcher();
+        if (!dispatcher)
+            throw std::runtime_error("EE RPC servers loaded without an EE");
+        for (const auto &[service, server] : g_servers)
+            libraries.sif.eeServers.erase(service);
+        g_servers.clear();
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            EeServer server;
+            bozo::state::pod(a, server);
+            registerEeServer(&dispatcher->runtime(), server);
+        }
+        g_deferredSignals.clear();
+    }
 
     void installSif(bozo::port::Registry &r)
     {

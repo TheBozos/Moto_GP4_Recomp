@@ -39,7 +39,9 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Single Player, Arcade, bike and circuit select | ✅ |
 | A race: track, bikes, shadows, HUD (VU1 programs translated at build time) | ✅ (some effects missing) |
 | The title's idle demo (studio shots, helmet camera, heat haze) | ✅ |
-| Options, the other modes | ⏳ |
+| Options (save / load, rider data, controller layouts, screen, sound) | ✅ |
+| The other modes: Season, Time Trial, Challenge, Training, Paddock, split-screen VS | ✅ |
+| Online (Internet, Network Configuration) | ❌ out of scope; choosing them ends the game |
 | Memory-card saves (kept in `%APPDATA%\Moto_GP4_Recomp`) | ✅ |
 | Save states (F5 / F7, kept in `%APPDATA%\Moto_GP4_Recomp\states`) | ✅ |
 | Linux build | ⏳ |

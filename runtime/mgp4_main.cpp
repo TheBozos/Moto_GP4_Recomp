@@ -52,6 +52,8 @@ int main(int argc, char **argv)
             options.frames = std::stoul(argv[++i]);
         else if (a == "--pad-script" && i + 1 < argc)
             options.padScript = argv[++i];
+        else if ((a == "--pad-script2" || a == "--pad-script3" || a == "--pad-script4") && i + 1 < argc)
+            options.playerScripts[static_cast<size_t>(a.back() - '2')] = argv[++i]; // players 2-4 (3, 4: multitap)
         else if (a == "--card-dir" && i + 1 < argc)
             options.cardDir = argv[++i];
         else if (a == "--elf" && i + 1 < argc)
@@ -93,7 +95,7 @@ int main(int argc, char **argv)
         else
         {
             std::fprintf(stderr, "Usage: motogp4 [--frames N] [--headless] [--elf FILE] [--iso FILE] [--card-dir DIR]\n"
-                                 "               [--pad-script FILE] [--wav FILE] [--profile-io] [--quiet] [--mute]\n"
+                                 "               [--pad-script FILE [--pad-script2 FILE]] [--wav FILE] [--profile-io] [--quiet] [--mute]\n"
                                  "               [--dump-ram FILE] [--load-state FILE [--load-state-at N]] [--save-state FILE --save-state-at N]\n"
                                  "               [--fullscreen] [--no-vsync] [--hidden] [--capture-dir DIR --capture-frame N]\n");
             return a == "--help" ? 0 : 2;

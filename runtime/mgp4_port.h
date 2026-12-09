@@ -23,6 +23,8 @@ namespace mgp4
     void installModuleLoads(bozo::port::Registry &registry);
     // The game's EE RPC servers the IOP modules call (runtime/mgp4_sif.cpp).
     void installSif(bozo::port::Registry &registry);
+    // The game's EE RPC servers made native services (save states).
+    void serializeSif(bozo::state::Archive &a, bozo::libs::Libraries &libraries);
     // The game's movies, played natively (runtime/mgp4_movie.cpp).
     void installMovies(bozo::port::Registry &registry);
     // Whether the movies play when MGP4_MOVIES does not say (a window run without a pad script: a scripted run counts

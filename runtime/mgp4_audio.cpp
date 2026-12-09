@@ -261,7 +261,8 @@ namespace mgp4
     // The port's save-state section: what the engine's own sections do not hold. The sound modules' IOP host (its
     // memory, tasks, RPC servers, libsd and the mixer); the native GS reader's local memory and registers (the title
     // and the race upload some textures once, and the frame buffers' places are learnt); VU1's registers and memory
-    // and VIF1's (the race's programs are sent once a race). States saved before the GS and VU1 parts end after the
+    // and VIF1's (the race's programs are sent once a race); the game's EE RPC servers made native services (NUFE, which
+    // NUFILE calls back on each file read). States saved before the GS and VU1 parts end after the
     // sound. A movie's decoder is not saved: no state while one plays.
     void installState(bozo::state::Sections &sections)
     {
@@ -276,6 +277,9 @@ namespace mgp4
                               gs::serialize(a);
                               vu1::state(a);
                           }
+                          // The EE services the IOP modules call (NUFE): states saved before them keep the run's own.
+                          if (!a.loading() || a.sectionLeft() > 0)
+                              serializeSif(a, *g_libraries);
                       },
                       []
                       {
