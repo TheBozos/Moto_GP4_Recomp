@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-10
+
 ### Fixed
 - The race's HUD and pause menu no longer go behind the track, the rider or the stands. The minimap, the pause menu, the speedometer and the circuit bar were all affected, most visibly with Screen Type 16:9.
 - The Arcade bike select is no longer zoomed in: the whole screen shows, with its bottom bar.
