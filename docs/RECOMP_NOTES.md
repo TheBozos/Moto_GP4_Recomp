@@ -324,6 +324,23 @@ MIPS disassembler: REA has no MIPS lane on Windows), `irx.py` (IRX import/export
 - Now: a race costs about 600 ms per 60 frames headless (800 at worst, on the grid), and holds 60 fps in the window
   through a ridden lap; the idle demo holds 60 but for its loads. Race captures at 5600, 6400, 7600 and 8800
   (scripts/routes/race.txt) are pixel-identical to the exact build.
+- **2026-12-10:** the race's start (the grid, the riders bunched) cost about 840 ms per 60 frames, with 12 to 17 frames
+  in 2 s over 20 ms in the window. The VU1 and VU0 translations are compiled with `-march=x86-64-v2` (SSE4.2; no FMA, so
+  the same results: the Time Trial lap's state is identical on all 13,000 frames): about 700 ms. The flag pipeline's
+  slots are written only by the pairs exactly 4 back from a read (162 writes left; no measurable gain, kept). Still a few
+  late frames at the start (heavier single frames); the rest of a race holds 60.
+
+## HUD depth and the screen's size (2026-12-10)
+
+- The race's HUD and pause menu are drawn at Z 0xFFFFFFFF with ZTST GEQUAL into the Z24 buffer. The GS clamps Z to the
+  buffer's range; the renderer wraps it (24 bits kept), and the float of 0xFFFFFFFF is 2^32 anyway, so they came out
+  farthest: behind the track, the rider and the stands (the minimap, the pause menu, the speedometer and the circuit
+  bar; most visible in 16:9). `vertexKick` clamps Z to the context's ZBUF format (Z32: 0xFFFFFF00, the largest float
+  under 2^32).
+- The screen's size is learnt from SCISSOR_1 at a frame's end. The Arcade bike select leaves it on its Display panel
+  ((280,88)-(488,343)), and the whole menu was drawn zoomed to 488 x 343, cut at Brake Assist. Only a scissor from (0, 0)
+  counts now. `MGP4_TRACE_SCREEN=1` prints each new SCISSOR_1 and whether it is taken.
+- The run's last line gives the frames drawn (the GS reader's count, which `MGP4_TRACE_PRIMS` uses).
 - Left (ridden lap): the VU1 programs about 35%, EE code about 20%, the GS reader about 15%.
 - Tools: the runner's frame print gives `wall=` (host ms per 60 frames). `MGP4_SAMPLE=FILE` (`MGP4_SAMPLE_FROM=frame`)
   samples the game's thread every millisecond; `python tools/mgp4_sample_report.py FILE build/bozo/mgp4-headless.exe`

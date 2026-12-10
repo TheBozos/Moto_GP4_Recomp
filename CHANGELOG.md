@@ -4,6 +4,14 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- The race's HUD and pause menu no longer go behind the track, the rider or the stands. The minimap, the pause menu, the speedometer and the circuit bar were all affected, most visibly with Screen Type 16:9.
+- The Arcade bike select is no longer zoomed in: the whole screen shows, with its bottom bar.
+- Fewer frame drops at the start of a race: the translated VU programs are built for SSE4.2 (any PC since about 2009).
+
+### Added
+- **Quit game** in the settings window (F2, or the pad's middle button: PS / Xbox / Home), from BozoEngine 0.7.55.
+
 ## [0.1.0] - 2026-12-09
 
 The first release: MotoGP 4 (USA, SLUS-21159) as a native PC game, built on your PC from your own disc by **MotoGP 4 Launcher**. Nothing of the game is in the download.

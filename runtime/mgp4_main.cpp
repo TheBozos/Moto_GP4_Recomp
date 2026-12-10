@@ -7,6 +7,7 @@
 #include "bozo/host/free_host.h"
 #include "bozo/port.h"
 #include "mgp4_functions.h"
+#include "mgp4_gs.h"
 #include "mgp4_port.h"
 #include <algorithm>
 #include <atomic>
@@ -444,8 +445,9 @@ int main(int argc, char **argv)
                     std::fwrite(d.runtime().memory.ram(), 1, bozo::kFlatBytes, f);
                     std::fclose(f);
                 }
-            std::printf("[mgp4] frames=%llu end=%s\n", (unsigned long long)frames,
-                        execRequest.empty() ? host.endReason().c_str() : ("LoadExecPS2 " + execRequest).c_str());
+            std::printf("[mgp4] frames=%llu end=%s (%llu drawn: MGP4_TRACE_PRIMS counts these)\n", (unsigned long long)frames,
+                        execRequest.empty() ? host.endReason().c_str() : ("LoadExecPS2 " + execRequest).c_str(),
+                        (unsigned long long)mgp4::gs::frame());
             const auto &stats = host.stats();
             std::printf("[mgp4] compatibility: %llu register accesses, %llu unknown; %llu native VU0 calls\n",
                         (unsigned long long)stats.ioAccesses, (unsigned long long)stats.ioUnknown,

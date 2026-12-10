@@ -314,6 +314,19 @@ def emit_program(name, mem, labels, lines):
                     exact.add(at)
                     continue
                 todo += [(b, back + 1) for b in preds[at]]
+    # The pipeline's slots: a read at cycle c takes slot c & 3, which the pair run at cycle c - 4 wrote (the pair 4 back
+    # along the path taken). Only those pairs, 4 back from a read along every path, write the slots; the others' writes
+    # were never read (a read fewer than 4 pairs after the entry takes the slots' first value, the flags at the call).
+    piped = set()
+    if uses_mac:
+        for pc, q in pairs.items():
+            if not q.reads_mac:
+                continue
+            level = {pc}
+            for _ in range(4):
+                level = {b for at in level for b in preds[at]}
+            piped |= level
+    reads_status = any(getattr(p, "reads_status", False) for p in pairs.values())
     fast = re.compile(r"\b(add|sub|mul|madd|msub)\(ctx, ")
     convert = re.compile(r"\b(itof|ftoi)\(")  # (mgp4_vu1.h's fast_itof / fast_ftoi)
     lines += [f"    uint32_t mgp4_vu1_{name}(R5900Context *ctx, Vu1Io &io, uint32_t pc)", "    {",
@@ -373,8 +386,9 @@ def emit_program(name, mem, labels, lines):
             lines.append(f"        qPending = qNext; qWaiting = true; qReadyAt = cycle + {p.q_issue};")
         if getattr(p, "p_issue", None):
             lines.append(f"        pPending = pNext; pWaiting = true; pReadyAt = cycle + {p.p_issue};")
-        if uses_mac:
-            lines.append("        macPipe[cycle & 3] = ctx->vu0_mac; statusPipe[cycle & 3] = ctx->vu0_status;")
+        if pc in piped:
+            lines.append("        macPipe[cycle & 3] = ctx->vu0_mac;" +
+                         (" statusPipe[cycle & 3] = ctx->vu0_status;" if reads_status else ""))
         lines.append("        ++cycle;")
         # This pair is the delay slot of the one before: its branch goes now.
         prev = pairs.get(pc - 8)

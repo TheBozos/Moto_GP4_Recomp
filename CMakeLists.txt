@@ -142,7 +142,7 @@ add_custom_command(OUTPUT ${mgp4_vu0_cpp}
   COMMENT "Translating the VU0 microprogram")
 add_library(mgp4_vu0_code OBJECT ${mgp4_vu0_cpp})
 target_link_libraries(mgp4_vu0_code PRIVATE bozo_runtime_headers)
-target_compile_options(mgp4_vu0_code PRIVATE -O1 -w -ffp-contract=off)
+target_compile_options(mgp4_vu0_code PRIVATE -O1 -march=x86-64-v2 -w -ffp-contract=off)
 
 # The VU1 microprograms of .vutext (the race's 3D) as C++ (tools/mgp4_vu1_gen.py; runtime/mgp4_vu1.cpp runs them).
 set(mgp4_vu1_cpp ${CMAKE_BINARY_DIR}/mgp4_vu1_gen/mgp4_vu1_programs.cpp)
@@ -154,7 +154,7 @@ add_custom_command(OUTPUT ${mgp4_vu1_cpp}
 add_library(mgp4_vu1_code OBJECT ${mgp4_vu1_cpp})
 target_link_libraries(mgp4_vu1_code PRIVATE bozo_runtime_headers)
 target_include_directories(mgp4_vu1_code PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
-target_compile_options(mgp4_vu1_code PRIVATE -O2 -w -ffp-contract=off)
+target_compile_options(mgp4_vu1_code PRIVATE -O2 -march=x86-64-v2 -w -ffp-contract=off)
 
 set(mgp4_runtime_sources ${mgp4_port_sources} $<TARGET_OBJECTS:mgp4_audio_code> $<TARGET_OBJECTS:mgp4_vu0_code>
   $<TARGET_OBJECTS:mgp4_vu1_code>)

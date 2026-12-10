@@ -845,7 +845,14 @@ namespace mgp4::gs
             // 1936.5); drawn progressively and scaled to the window, that half line bobs the whole picture up and down at
             // 30 Hz. Whole lines only: every frame in one place.
             v.y = (float(y16) - float((c.xyoffset >> 32) & 0xFFF0)) / 16.0f;
-            v.z = float(z);
+            // Z past its buffer's range is clamped to the format's largest value, as the GS does: the race's HUD and pause
+            // menu are drawn at Z 0xFFFFFFFF (nearest, GEQUAL) into a Z24 buffer. Wrapped to 24 bits (the renderer's
+            // mapping), or rounded to 2^32 as a float, they came out farthest, behind the track and the rider.
+            {
+                const uint32_t psmz = (c.zbuf >> 24) & 0xF;
+                const uint32_t zmax = psmz == 0 ? 0xFFFFFF00u : psmz == 1 ? 0xFFFFFFu : 0xFFFFu;
+                v.z = float(z > zmax ? zmax : z);
+            }
             v.fog = float(fog) / 255.0f;
             v.rgba = static_cast<uint32_t>(g_s.rgbaq);
             v.q = g_s.q;
@@ -1377,9 +1384,21 @@ namespace mgp4::gs
             // a buffer drawn into before it was first shown (the first frames) is a screen, not a target
             g_targetFbps.erase(std::remove(g_targetFbps.begin(), g_targetFbps.end(), g_lastFbp), g_targetFbps.end());
         }
+        // The screen's size: context 1's scissor at the frame's end, when it is a whole screen's (from 0, 0). The bike
+        // select leaves it on its Display panel (the 3D bike's scissor, not from 0, 0); learnt from that, the whole menu
+        // was drawn zoomed in, cut at Brake Assist and without its bottom bar.
         const uint64_t sc = g_s.ctx[0].scissor;
+        const uint32_t x0 = sc & 0x7FF, y0 = (sc >> 32) & 0x7FF;
         const float w = float(((sc >> 16) & 0x7FF) + 1), h = float(((sc >> 48) & 0x7FF) + 1);
-        if (w >= 256.0f && w <= 1024.0f && h >= 200.0f && h <= 1024.0f)
+        const bool whole = x0 == 0 && y0 == 0 && w >= 256.0f && w <= 1024.0f && h >= 200.0f && h <= 1024.0f;
+        // MGP4_TRACE_SCREEN=1: each new SCISSOR_1 seen at a frame's end, and whether the screen's size follows it.
+        static const bool traceScreen = std::getenv("MGP4_TRACE_SCREEN") != nullptr;
+        static uint64_t lastScissor = ~0ull;
+        if (traceScreen && sc != lastScissor)
+            std::printf("[mgp4:screen] frame %llu: SCISSOR_1 %llx (%u,%u)-(%.0f,%.0f)%s%c", static_cast<unsigned long long>(g_frame),
+                        static_cast<unsigned long long>(sc), x0, y0, double(w), double(h), whole ? ": the screen's size" : "", 10);
+        lastScissor = sc;
+        if (whole)
             g_screenWidth = w, g_screenHeight = h;
         const uint32_t psmz = (g_s.ctx[0].zbuf >> 24) & 0xF;
         g_depthMax = psmz == 0 ? 4294967295.0f : psmz == 1 ? 16777215.0f : 65535.0f;
