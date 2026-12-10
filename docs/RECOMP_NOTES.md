@@ -341,6 +341,24 @@ MIPS disassembler: REA has no MIPS lane on Windows), `irx.py` (IRX import/export
   ((280,88)-(488,343)), and the whole menu was drawn zoomed to 488 x 343, cut at Brake Assist. Only a scissor from (0, 0)
   counts now. `MGP4_TRACE_SCREEN=1` prints each new SCISSOR_1 and whether it is taken.
 - The run's last line gives the frames drawn (the GS reader's count, which `MGP4_TRACE_PRIMS` uses).
+
+## The demo's motion blur (2026-12-10)
+
+- The title's demo (and its replays) blurs each frame in two halves of 224 lines: 8 sprites copy the screen it has just
+  drawn (FBP 0, the only screen) into a 512-wide buffer at block 0x33a0, then about 50 sprites blend that copy back
+  over the same half at 2, 5 and 8 pixels to the right, alpha 0x40, 0x2a...: a short sideways smear of the current frame.
+- Three faults, each fixed in runtime/mgp4_gs.cpp:
+  - A texture at a screen was always the previous frame. A screen already drawn into this frame holds the frame so far:
+    sampled now as the renderer's main frame (source 0, frameAverage). As the previous frame the blur blended the last
+    finished picture, its own blur included, back every frame: long stepped trails and a grey veil. (A screen not
+    drawn yet this frame, as at the race's copy to FBP 0x70 before its clear, is still the previous frame.)
+  - A target the screen's size (512 x 448) is drawn at the frame's size, the render scale's, not at 512 x 448: its copy
+    came back as blocks.
+  - A sprite sampling a frame or a target's image has its u, v moved back half a pixel: the GS reads a pixel's texel at
+    the pixel's top left, the renderer at its centre. The upper half's last line read the unwritten line under it (the
+    dark line across the middle) and the copies drifted a line a frame.
+- Checked: demo frames 9120 to 16080 clean; the Time Trial lap's state identical on all 13,000 frames, its race
+  captures unchanged.
 - Left (ridden lap): the VU1 programs about 35%, EE code about 20%, the GS reader about 15%.
 - Tools: the runner's frame print gives `wall=` (host ms per 60 frames). `MGP4_SAMPLE=FILE` (`MGP4_SAMPLE_FROM=frame`)
   samples the game's thread every millisecond; `python tools/mgp4_sample_report.py FILE build/bozo/mgp4-headless.exe`

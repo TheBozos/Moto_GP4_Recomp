@@ -560,6 +560,9 @@ namespace mgp4::gs
         // race's and bike select's reflection maps); one whose texture starts inside a target is left out.
         std::vector<uint32_t> g_screenFbps, g_targetFbps; // FRAME's FBP in blocks
         uint32_t g_lastFbp = 0;
+        // The screens drawn into since the frame began: a texture at one of them is the frame drawn so far, not the
+        // previous frame (the demo's motion blur copies the picture it has just drawn, then blends it back shifted).
+        std::vector<uint32_t> g_drawnScreens;
         uint64_t g_targetDraws = 0;
         // MGP4_TRACE_TARGETS=1: per frame, the draws into other buffers and the draws sampling them (study).
         std::map<std::tuple<int, uint64_t, uint64_t, uint64_t, uint64_t>, uint64_t> g_targetTrace;
@@ -690,8 +693,17 @@ namespace mgp4::gs
                 if (traceTargets())
                     ++g_targetTrace[{0, c.frame, (attrs >> 4) & 1 ? c.tex0 : 0, c.alpha, attrs & 0x7FF}];
             }
+            if (!toImage && std::find(g_drawnScreens.begin(), g_drawnScreens.end(), fbp) == g_drawnScreens.end())
+                g_drawnScreens.push_back(fbp);
             const uint32_t tbp = static_cast<uint32_t>(c.tex0 & 0x3FFF);
-            const bool previousFrame = ((attrs >> 4) & 1) && tbp != fbp && isScreen(tbp);
+            const bool otherScreen = ((attrs >> 4) & 1) && tbp != fbp && isScreen(tbp);
+            // A screen drawn into this frame already holds the frame so far (the renderer's main frame, source 0); one
+            // not drawn yet still holds the last picture (the race's copy at the frame's start). Taken as the previous
+            // frame, the demo's blur blended the last finished picture, its own blur included, back every frame: long
+            // stepped trails.
+            const bool currentFrame = otherScreen &&
+                                      std::find(g_drawnScreens.begin(), g_drawnScreens.end(), tbp) != g_drawnScreens.end();
+            const bool previousFrame = otherScreen && !currentFrame;
             if (previousFrame && g_noPreviousFrame)
                 return;
             // A texture that is a target's picture (from its first block): its auxiliary image, sampled as the GS reads
@@ -699,7 +711,7 @@ namespace mgp4::gs
             uint8_t fromImage = 0;
             uint32_t sampledW = 0, sampledH = 0;
             uint32_t base = 0;
-            if (((attrs >> 4) & 1) && !previousFrame && inTarget(tbp, static_cast<uint32_t>(c.tex0 >> 20) & 0x3Fu, &base))
+            if (((attrs >> 4) & 1) && !otherScreen && inTarget(tbp, static_cast<uint32_t>(c.tex0 >> 20) & 0x3Fu, &base))
             {
                 ++g_targetDraws;
                 if (traceTargets())
@@ -728,17 +740,17 @@ namespace mgp4::gs
             // picture, the sprites were black blocks.
             const uint32_t texPsm = static_cast<uint32_t>(c.tex0 >> 20) & 0x3Fu;
             const bool ownFrame = textured && !toImage && tbp == fbp && (texPsm == 0x00 || texPsm == 0x01);
-            std::shared_ptr<const Texture> tex = textured && !previousFrame && !fromImage && !ownFrame ? texture(c.tex0) : nullptr;
+            std::shared_ptr<const Texture> tex = textured && !otherScreen && !fromImage && !ownFrame ? texture(c.tex0) : nullptr;
             const uint64_t key = (attrs & 0x7F8) ^ (c.tex0 * 31) ^ (c.alpha * 131) ^ (c.test * 1031) ^ (c.clamp * 7) ^
                                  (c.tex1 * 3) ^ (uint64_t(type == 1 || type == 2) << 63) ^ (tex ? tex->version << 40 : 0) ^
-                                 (uint64_t(previousFrame) << 62) ^ ((c.frame >> 32) * 0x9E3779B97F4A7C15ull) ^
+                                 (uint64_t(previousFrame) << 62) ^ (uint64_t(currentFrame) << 60) ^ ((c.frame >> 32) * 0x9E3779B97F4A7C15ull) ^
                                  (c.scissor * 0xC2B2AE3D27D4EB4Full) ^ (uint64_t(toImage) << 56) ^ (uint64_t(fromImage) << 52) ^
                                  (uint64_t(fbp) << 20) ^ (uint64_t(ownFrame) << 61);
             if (key != g_batch.key || tex != g_batch.texture)
             {
                 flush();
                 g_batch.material = material(c, attrs);
-                const bool once = ((c.test >> 14) & 3) == 1 && (c.fba & 1) && !previousFrame && !toImage;
+                const bool once = ((c.test >> 14) & 3) == 1 && (c.fba & 1) && !otherScreen && !toImage;
                 if (!once)
                     finishOnce();
                 else
@@ -769,14 +781,26 @@ namespace mgp4::gs
                     g_batch.material.uvBounds[0] = g_batch.material.uvBounds[1] = 0.0f;
                     g_batch.material.uvBounds[2] = g_batch.material.uvBounds[3] = 0.0f;
                 }
+                if (currentFrame) // the frame drawn so far (the renderer's main frame), u, v in its GS pixels
+                {
+                    Material &m = g_batch.material;
+                    m.fromFrame = 1;
+                    m.source = 0;
+                    m.frameAverage = true; // (no LOD bias: the copy is as large as the frame)
+                    m.nearest = !((c.tex1 >> 5) & 1);
+                    m.uvBounds[0] = m.uvBounds[1] = m.uvBounds[2] = m.uvBounds[3] = 0.0f;
+                }
                 g_batch.scaleX = g_batch.scaleY = 1.0f;
                 g_batch.uvWidth = g_batch.uvHeight = 0.0f;
                 if (toImage)
                 {
                     Material &m = g_batch.material;
                     m.target = toImage;
-                    m.targetWidth = static_cast<uint16_t>(targetW);
-                    m.targetHeight = static_cast<uint16_t>(targetH);
+                    // A target the screen's size (the demo's blur copy at 0x33a0, 512 x 448) is drawn at the frame's
+                    // own size, the render scale's: at the GS's 512 x 448 its copy came back blown up into blocks.
+                    const bool screenSized = float(targetW) == g_screenWidth && float(targetH) == g_screenHeight;
+                    m.targetWidth = screenSized ? 0 : static_cast<uint16_t>(targetW);
+                    m.targetHeight = screenSized ? 0 : static_cast<uint16_t>(targetH);
                     g_batch.scaleX = g_screenWidth / float(targetW);
                     g_batch.scaleY = g_screenHeight / float(targetH);
                 }
@@ -817,6 +841,16 @@ namespace mgp4::gs
             {
                 GsVertex a = v[0], b = v[1];
                 a.rgba = b.rgba;
+                // A sprite sampling a frame or a target's image: the GS reads a pixel's texel at its top left corner,
+                // the renderer at its centre, half a pixel on. Moved back by that half pixel (in texels), each pixel
+                // reads what the GS's does: the demo's blur, copied in two halves of 224 lines, read the unwritten
+                // line under its upper half (a dark line across the middle), and its copies drifted a line a frame.
+                if (g_batch.material.fromFrame && b.x != a.x && b.y != a.y)
+                {
+                    const float du = 0.5f * (b.u - a.u) / (b.x - a.x), dv = 0.5f * (b.v - a.v) / (b.y - a.y);
+                    a.u -= du, b.u -= du;
+                    a.v -= dv, b.v -= dv;
+                }
                 GsVertex ab{b.x, a.y, b.z, b.u, a.v, b.q, b.rgba, b.fog}, ba{a.x, b.y, b.z, a.u, b.v, b.q, b.rgba, b.fog};
                 a.z = b.z;
                 addVertex(a, t); addVertex(ab, t); addVertex(ba, t);
@@ -1285,6 +1319,7 @@ namespace mgp4::gs
         r.beginFrame(screen);
         g_inFrame = true;
         g_onceRun = false;
+        g_drawnScreens.clear();
         ++g_frame;
         g_batch.key = ~0ull;
         g_batch.texture.reset();

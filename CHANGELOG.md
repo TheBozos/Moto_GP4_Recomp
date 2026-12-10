@@ -4,6 +4,9 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- The title screen demo's motion blur: no more dark line across the middle of the picture, and no more long, blocky trails behind the bikes or grey veil over the picture. The blur is now the game's short sideways smear, at the window's full resolution.
+
 ## [0.1.1] - 2026-12-10
 
 ### Fixed
