@@ -582,7 +582,13 @@ namespace mgp4::gs
             uint32_t psm = 0;
             uint32_t width = 0, height = 0; // pixels: FBW x 64 by the scissor's height
             uint8_t image = 0;              // the renderer's auxiliary image drawn into (1..7)
+            uint64_t lastSeq = 0;           // g_seq at its last draw
         };
+        // Draws into targets and uploads in one count, and each 8 KiB page's last upload in it: a texture inside a target
+        // but uploaded after the target was last drawn is the game's texture again. (The demo blurs through a buffer at
+        // 0x33a0, 512 x 448, then uploads the riders' leathers over it: left out as the target's, the riders went.)
+        uint64_t g_seq = 0;
+        uint64_t g_pageUpload[512] = {};
         // Targets get the renderer's auxiliary images 1..7, the least recently drawn one reused past seven.
         uint8_t imageFor(uint32_t fbp, std::map<uint32_t, TargetInfo> &infos)
         {
@@ -625,6 +631,8 @@ namespace mgp4::gs
                     continue;
                 if (info.lastFrame + 2 >= g_frame && tbp >= t && tbp < t + info.blocks)
                 {
+                    if (tbp != t && g_pageUpload[(tbp >> 5) & 511] > info.lastSeq)
+                        continue;
                     if (base)
                         *base = t;
                     return true;
@@ -648,11 +656,11 @@ namespace mgp4::gs
             // MGP4_TRACE_PRIMS=<frame>: that frame's primitives, one line each (study).
             static const uint64_t tracePrims = [] { const char *e = std::getenv("MGP4_TRACE_PRIMS"); return e ? std::strtoull(e, nullptr, 0) : 0ull; }();
             if (tracePrims && g_frame == tracePrims)
-                std::printf("[mgp4:prim] type %u attrs %03llx FRAME %llx TEX0 %llx (%.1f,%.1f) (%.1f,%.1f) rgba %08x uv (%.1f,%.1f) screens %zu alpha %llx test %llx v2 (%.1f,%.1f) z %.0f zbuf %llx fog %.2f fogcol %06llx\n",
+                std::printf("[mgp4:prim] type %u attrs %03llx FRAME %llx TEX0 %llx (%.1f,%.1f) (%.1f,%.1f) rgba %08x uv (%.1f,%.1f) screens %zu alpha %llx test %llx v2 (%.1f,%.1f) z %.0f zbuf %llx fog %.2f fogcol %06llx sc %llx tex1 %llx clamp %llx fba %llx\n",
                             type, (unsigned long long)(attrs & 0x7ff), (unsigned long long)c.frame,
                             (unsigned long long)c.tex0, v[0].x, v[0].y, v[type == 6 ? 1 : 0].x, v[type == 6 ? 1 : 0].y,
                             v[0].rgba, v[0].u, v[0].v, g_screenFbps.size(), (unsigned long long)c.alpha, (unsigned long long)c.test, v[type == 6 ? 1 : 2].x, v[type == 6 ? 1 : 2].y, double(v[type == 6 ? 1 : 0].z), (unsigned long long)c.zbuf, double(v[0].fog),
-                            (unsigned long long)(g_s.fogcol & 0xFFFFFF));
+                            (unsigned long long)(g_s.fogcol & 0xFFFFFF), (unsigned long long)c.scissor, (unsigned long long)c.tex1, (unsigned long long)c.clamp, (unsigned long long)c.fba);
             if (!validFrame(c.frame))
             {
                 ++g_counts.skipped;
@@ -683,6 +691,7 @@ namespace mgp4::gs
                     info.image = 0; // (a new size: another picture)
                 info.blocks = std::max(1u, (bytes + 255u) / 256u);
                 info.lastFrame = g_frame;
+                info.lastSeq = ++g_seq;
                 info.psm = psm;
                 info.width = std::max(1u, fbw) * 64u;
                 info.height = height;
@@ -705,6 +714,16 @@ namespace mgp4::gs
                                       std::find(g_drawnScreens.begin(), g_drawnScreens.end(), tbp) != g_drawnScreens.end();
             const bool previousFrame = otherScreen && !currentFrame;
             if (previousFrame && g_noPreviousFrame)
+                return;
+            // MGP4_SKIP_TBP=<hex>[,<hex>...]: textured draws from those blocks left out (study).
+            static const std::vector<uint32_t> skipTbp = [] {
+                std::vector<uint32_t> out;
+                if (const char *e = std::getenv("MGP4_SKIP_TBP"))
+                    for (char *end = nullptr; *e; e = *end ? end + 1 : end)
+                        out.push_back(static_cast<uint32_t>(std::strtoul(e, &end, 16)));
+                return out;
+            }();
+            if (!skipTbp.empty() && ((attrs >> 4) & 1) && std::find(skipTbp.begin(), skipTbp.end(), tbp) != skipTbp.end())
                 return;
             // A texture that is a target's picture (from its first block): its auxiliary image, sampled as the GS reads
             // its pixels. One starting inside a target is still left out.
@@ -1265,7 +1284,19 @@ namespace mgp4::gs
                                 static_cast<unsigned long long>(g_frame), static_cast<unsigned long long>(d & 3),
                                 static_cast<unsigned long long>(g_s.bitbltbuf), static_cast<unsigned long long>(g_s.trxpos),
                                 static_cast<unsigned long long>(g_s.trxreg), 10);
-                if ((d & 3) == 0) imageStart(); else g_image.active = false;
+                if ((d & 3) == 0)
+                {
+                    // (the pages it writes, by its size from DBP: the upload's stamp, against the targets')
+                    const uint32_t dbp = static_cast<uint32_t>(g_s.bitbltbuf >> 32) & 0x3FFF, dpsm = static_cast<uint32_t>(g_s.bitbltbuf >> 56) & 0x3F;
+                    const uint32_t bits = dpsm == 0x13 || dpsm == 0x1b ? 8 : dpsm == 0x14 || dpsm == 0x24 || dpsm == 0x2c ? 4 : dpsm == 0x02 || dpsm == 0x0a ? 16 : 32;
+                    const uint64_t bytes = uint64_t(g_s.trxreg & 0xFFF) * ((g_s.trxreg >> 32) & 0xFFF) * bits / 8;
+                    const uint64_t seq = ++g_seq;
+                    for (uint64_t page = dbp >> 5, last = (uint64_t(dbp) * 256 + (bytes ? bytes : 1) - 1) >> 13; page <= last && page < (dbp >> 5) + 512; ++page)
+                        g_pageUpload[page & 511] = seq;
+                    imageStart();
+                }
+                else
+                    g_image.active = false;
                 break;
             default: break;
             }
@@ -1484,6 +1515,8 @@ namespace mgp4::gs
         g_screenFbps.clear();
         g_targetFbps.clear();
         g_targetInfo.clear();
+        g_seq = 0;
+        std::fill(std::begin(g_pageUpload), std::end(g_pageUpload), 0ull);
         g_lastFbp = 0;
         g_frame = 0;
         g_offsets.clear();

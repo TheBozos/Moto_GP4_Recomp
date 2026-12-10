@@ -359,6 +359,12 @@ MIPS disassembler: REA has no MIPS lane on Windows), `irx.py` (IRX import/export
     dark line across the middle) and the copies drifted a line a frame.
 - Checked: demo frames 9120 to 16080 clean; the Time Trial lap's state identical on all 13,000 frames, its race
   captures unchanged.
+- The riders went with the blur: their leathers, gloves and boots (TBP 0x3407, 0x3430, 0x34b1...) are uploaded each
+  frame inside that blur buffer (0x33a0 to 0x41a0), after the blur is done. A texture inside a target was left out as
+  the target's picture. Now each upload stamps the 8 KiB pages it writes, in one count with the targets' draws: a
+  texture inside a target (not at its start) whose page was uploaded after the target's last draw is decoded as the
+  game's texture. (Context 2 draws the riders, TEST 0x50000; a study switch `MGP4_SKIP_TBP=<hex>,...` leaves out
+  draws by texture block, and `MGP4_TRACE_PRIMS` lines now end with SCISSOR, TEX1, CLAMP and FBA.)
 - Left (ridden lap): the VU1 programs about 35%, EE code about 20%, the GS reader about 15%.
 - Tools: the runner's frame print gives `wall=` (host ms per 60 frames). `MGP4_SAMPLE=FILE` (`MGP4_SAMPLE_FROM=frame`)
   samples the game's thread every millisecond; `python tools/mgp4_sample_report.py FILE build/bozo/mgp4-headless.exe`
