@@ -42,12 +42,12 @@ if [ ! -s "$OUT/trail.line" ]; then
         echo "route: recording the CPU riders' line (an Arcade race, CPU rider 2)"
         MGP4_TRACE_STATE="$OUT/arcade.trace" MGP4_TRACE_RIDER=2 "$HEADLESS" --quiet --pad-script scripts/routes/race.txt \
             --frames 17000 > "$OUT/arcade.log" 2>&1 || true
-        python -I tools/mgp4_route_line.py "$OUT/arcade.trace" "$OUT/cpu.line" 8600
+        "$PYTHON" -I tools/mgp4_route_line.py "$OUT/arcade.trace" "$OUT/cpu.line" 8600
     fi
     echo "route: reading the trail image's line"
     MGP4_BOT="$OUT/cpu.line" "$HEADLESS" --quiet --pad-script "$PAD" --frames 6700 --dump-ram "$OUT/trail.ram" \
         > "$OUT/trail.log" 2>&1 || true
-    python -I tools/mgp4_route_line.py --trail "$OUT/trail.ram" "$OUT/trail.line"
+    "$PYTHON" -I tools/mgp4_route_line.py --trail "$OUT/trail.ram" "$OUT/trail.line"
     rm -f "$OUT/trail.ram" "$OUT/arcade.trace"
 fi
 
@@ -59,7 +59,7 @@ grep -q "end=frame limit $LAST reached" "$OUT/route.log" || { grep "end=" "$OUT/
 "$WINDOW" --hidden --quiet --pad-script "$PAD" --frames "$LAST" --capture-dir "$OUT" "${caps[@]}" > "$OUT/capture.log" 2>&1 || true
 ls "$OUT"/frame_*.png
 # The lap: the bike across the timing line (x about 6, z from + to -) twice, at least 4000 frames apart.
-python -I - "$OUT/state.trace" <<'EOF'
+"$PYTHON" -I - "$OUT/state.trace" <<'EOF'
 import sys
 prev, cross = None, []
 for l in open(sys.argv[1]):
@@ -77,7 +77,7 @@ t = (cross[1] - cross[0]) / 60
 print(f"route: a lap in {cross[1] - cross[0]} frames ({int(t // 60)}:{t % 60:06.3f})")
 EOF
 if [ -s "$OUT/baseline.trace" ]; then
-    python -I tools/mgp4_route_compare.py "$OUT/baseline.trace" "$OUT/state.trace"
+    "$PYTHON" -I tools/mgp4_route_compare.py "$OUT/baseline.trace" "$OUT/state.trace"
 else
     cp "$OUT/state.trace" "$OUT/baseline.trace"
     echo "route: no baseline yet; this run's trace is now the baseline"

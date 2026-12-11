@@ -8,6 +8,9 @@ ELF="$GAME_DIR/SLUS_211.59"
 GAME_BUILD="${GAME_BUILD:-$ROOT/build/bozo}"
 JOBS="${JOBS:-$(nproc)}"
 
+# Python: `python` (MSYS2, Windows), else `python3` (Linux).
+PYTHON="$(command -v python || command -v python3)"
+
 # Native executables carry .exe on Windows (MSYS2).
 EXE=""
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac

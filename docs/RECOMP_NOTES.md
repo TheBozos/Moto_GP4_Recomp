@@ -464,3 +464,17 @@ Checked (0.1.0, made from a local test commit, not published):
   s). The rebuilt game (before the fix) draws frames 1100 and 2000 byte-identical to the first build's; a third run with nothing changed skips every step (1 s).
 - Not checked: the launcher's window by hand (its buttons, the progress screen), the update downloaded from GitHub
   (no release published), a .bin/.cue image, a non-ASCII install path, Linux.
+
+## Linux build (2026-12-11, WSL Ubuntu 26.04, GCC 15)
+
+- No source change was needed: the port's and the engine's Windows code is all behind `_WIN32`. `build/linux`,
+  configured with `-DMGP4_WINDOW=ON` and SDL3 / ImGui from `build/bozo/_deps` (no download), built at `-j 8` with
+  `nice` and `TMPDIR` on D:. The scripts take `python` or else `python3` (`$PYTHON`, scripts/common.sh).
+- Checked against the Windows build: `scripts/route_time_trial.sh` (`GAME_BUILD=build/linux`, the Windows run's
+  lines and baseline) gives the same race state on all 13,000 frames. The window build's `--hidden` captures match
+  within rounding (mean difference 0.2 to 0.8); three were taken one game frame apart (the lap timer a frame on), as
+  the Windows run's own captures sometimes are.
+- The package: `tools/make_release.py --linux` (run in WSL; the launcher is built there) made
+  `Moto_GP4_Recomp-0.1.2-linux.tar.gz`, 11.4 MB. Unpacked, `python3 source/tools/mgp4_build.py --disc <iso> --out
+  build --game game --jobs 8` built the game in 339 s, and `game/play_motogp4.sh` played the intro movie (FFmpeg)
+  and the demo with its riders, 60 frames a second on Mesa's llvmpipe (hidden).

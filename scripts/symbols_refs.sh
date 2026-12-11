@@ -4,7 +4,7 @@
 source "$(dirname "$0")/common.sh"
 C=/d/Call_Of_Duty_World_At_War_Recomp
 mkdir -p "$ROOT/build/bozo/refs"
-python -I "$ROOT/tools/symref.py" "$C/game/SLUS_217.46" "$ROOT/build/bozo/refs/SLUS_217.46.named.elf" \
+"$PYTHON" -I "$ROOT/tools/symref.py" "$C/game/SLUS_217.46" "$ROOT/build/bozo/refs/SLUS_217.46.named.elf" \
     "$C/recomp/cod5_symbols_reviewed.txt" "$C/recomp/cod5_symbols.txt"
 exec "$ROOT/scripts/symbols.sh" "$ROOT/build/bozo/refs/SLUS_217.46.named.elf" \
     /d/Shinobido_WOTN_Recomp/game/SCES_539.31 /d/Steambot_Chronicles_Recomp/game/SLUS_213.44 \

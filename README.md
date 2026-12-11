@@ -4,10 +4,10 @@
 
 # Moto_GP4_Recomp
 
-**A native PC port of *MotoGP 4* (NTSC-U, `SLUS-21159`), made by statically recompiling the game's PlayStation 2 code to C++. Windows first; Linux later.**<br>
+**A native PC port of *MotoGP 4* (NTSC-U, `SLUS-21159`), made by statically recompiling the game's PlayStation 2 code to C++. Windows and Linux.**<br>
 Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own toolchain: the game's EE code recompiled to C++, every library and kernel call it makes answered by native code. No PS2 hardware model at any level: no GS, VU, VIF/GIF, DMA, IOP or SPU2.
 
-![Platform](https://img.shields.io/badge/platform-Windows%20(Linux%20later)-1b8cff)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-1b8cff)
 ![Compiler](https://img.shields.io/badge/compiler-GCC%20%7C%20Clang-1b8cff)
 ![Based on](https://img.shields.io/badge/based%20on-BozoEngine-17a35b)
 ![Status](https://img.shields.io/badge/status-race-e0a100)
@@ -49,7 +49,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Player release zip (`tools/make_release.py`: the code, the pinned BozoEngine, the offline build kit, the launcher; 137.5 MB, `--verify-zip` clean): unzipped, the bundled kit builds the game from the disc in 309 s (16 threads), and the staged `motogp4.exe`, moved away from its build folder, plays the logos and the intro movie | ✅ 0.1.0 made and checked locally, not published yet |
 | MotoGP 4 Launcher (`launcher/`): `--self-check` refuses a file of zeros and accepts the disc; its window (Play, Settings, Maintenance) not yet clicked through by hand | ✅ self-check only |
 | `tools/apply_update.py`: a release zip installed over an installed and built release (build/ and game/ kept, files in use set aside), the game rebuilt and played the same | ✅ locally, from a zip file (not yet from a GitHub download); files the update does not change are left as they are, so the rebuild after it compiles only what changed (the same zip again: 0.4 s) |
-| Linux build | ⏳ |
+| Linux build (WSL Ubuntu 26.04, GCC 15): the Time Trial lap's state matches Windows on all 13,000 frames, its pictures within rounding; the `-linux.tar.gz` package builds the game from the disc in 339 s and plays the intro and the demo | ✅ |
 
 ## Play it (the release)
 
@@ -80,6 +80,15 @@ cd Moto_GP4_Recomp
 scripts/extract_iso.sh "/path/to/your/disc.iso"   # the disc's files into game/ (checks the executable's SHA-1)
 scripts/build_runtime.sh                           # fetches the pinned BozoEngine release, builds mgp4-headless and motogp4
 scripts/run.sh --frames 600                        # the headless runner
+```
+
+On Linux (checked on Ubuntu 26.04, GCC 15, in WSL), the same commands after the packages:
+
+```bash
+sudo apt install build-essential cmake ninja-build pkg-config python3 libarchive-tools libavcodec-dev libavutil-dev \
+    libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev \
+    libxkbcommon-dev libwayland-dev libdecor-0-dev libegl-dev libgl-dev libpipewire-0.3-dev libpulse-dev \
+    libasound2-dev libudev-dev
 ```
 
 See [docs/RECOMP_NOTES.md](docs/RECOMP_NOTES.md) for how the port is made and what each stage found.
