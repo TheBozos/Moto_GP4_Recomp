@@ -4,6 +4,9 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- **Texture packs**: replace any of the game's textures with your own images, for new liveries or upscaled textures. Dump the textures with `PS2X_TEXTURE_DUMP=1`, edit them, and put them in `texture_pack` in your user folder; F2 > Video turns the pack on or off. See [docs/TEXTURE_PACKS.md](docs/TEXTURE_PACKS.md).
+
 ## [0.1.2] - 2026-12-11
 
 ### Fixed

@@ -49,6 +49,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | Player release zip (`tools/make_release.py`: the code, the pinned BozoEngine, the offline build kit, the launcher; 137.5 MB, `--verify-zip` clean): unzipped, the bundled kit builds the game from the disc in 309 s (16 threads), and the staged `motogp4.exe`, moved away from its build folder, plays the logos and the intro movie | ✅ 0.1.0 made and checked locally, not published yet |
 | MotoGP 4 Launcher (`launcher/`): `--self-check` refuses a file of zeros and accepts the disc; its window (Play, Settings, Maintenance) not yet clicked through by hand | ✅ self-check only |
 | `tools/apply_update.py`: a release zip installed over an installed and built release (build/ and game/ kept, files in use set aside), the game rebuilt and played the same | ✅ locally, from a zip file (not yet from a GitHub download); files the update does not change are left as they are, so the rebuild after it compiles only what changed (the same zip again: 0.4 s) |
+| Texture packs: the game's textures dumped (`PS2X_TEXTURE_DUMP=1`) and replaced by a player's own images ([docs/TEXTURE_PACKS.md](docs/TEXTURE_PACKS.md)) | ✅ |
 | Linux build (WSL Ubuntu 26.04, GCC 15): the Time Trial lap's state matches Windows on all 13,000 frames, its pictures within rounding; the `-linux.tar.gz` package builds the game from the disc in 339 s and plays the intro and the demo | ✅ |
 
 ## Play it (the release)

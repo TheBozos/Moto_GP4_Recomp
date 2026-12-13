@@ -478,3 +478,15 @@ Checked (0.1.0, made from a local test commit, not published):
   `Moto_GP4_Recomp-0.1.2-linux.tar.gz`, 11.4 MB. Unpacked, `python3 source/tools/mgp4_build.py --disc <iso> --out
   build --game game --jobs 8` built the game in 339 s, and `game/play_motogp4.sh` played the intro movie (FFmpeg)
   and the demo with its riders, 60 frames a second on Mesa's llvmpipe (hidden).
+
+## Texture packs (2026-12-13)
+
+- The GS reader marks each texture it decodes as the game's art (`Texture::asset`) and hands it to the engine's
+  texture dump (`PS2X_TEXTURE_DUMP`; index columns psm, tex0, texa). The engine then replaces assets from a pack
+  (F2, Video). Player guide: docs/TEXTURE_PACKS.md.
+- Not the movies: each picture is uploaded as a 1024 x 1024 CT32 texture (TBP 0x1c00), and a dump through the intro
+  and the demo held 3,490 of them (14 GB). While a movie plays, CT32 / CT24 textures are not assets. A dump to frame
+  9125 is then 224 files, 13 MB.
+- Checked: the whole dump recoloured as a pack recolours the demo (96 replacements loaded, the movie untouched). The
+  Time Trial lap's state is identical on all 13,000 frames.
+

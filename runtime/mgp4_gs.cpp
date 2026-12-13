@@ -14,9 +14,11 @@
 // textures in a temp area at block 0x2d80 sent each frame).
 #include "mgp4_gs.h"
 #include "mgp4_gs_layout.h"
+#include "mgp4_port.h"
 #include "bozo/render/renderer.h"
 #include "bozo/state.h"
 #include "bozo/render/texture.h"
+#include "bozo/render/texture_dump.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -289,6 +291,20 @@ namespace mgp4::gs
                     }
                     t->rgba[size_t(y) * tw + x] = rgba;
                 }
+            // The game's art: a player's texture pack replaces it by its identity (F2, Video, Texture pack), and
+            // PS2X_TEXTURE_DUMP=1 writes each one once as <identity>.png to start a pack (docs/TEXTURE_PACKS.md). Not
+            // a movie's pictures: while one plays, each picture is uploaded as a 1024 x 1024 CT32 texture (3,490 of
+            // them, 14 GB, in a dump through the intro and the demo).
+            t->asset = !(psm <= 0x01 && mgp4::moviePlaying());
+            if (bozo::render::TextureDump &dump = bozo::render::TextureDump::instance(); dump.active())
+            {
+                static const bool columns = [&dump] { dump.setSourceColumns("psm\ttex0\ttexa"); return true; }();
+                (void)columns;
+                char source[96];
+                std::snprintf(source, sizeof(source), "%02x\t%016llx\t%llx", psm, static_cast<unsigned long long>(tex0),
+                              static_cast<unsigned long long>(g_s.texa));
+                dump.note(*t, source);
+            }
             c.texture = t;
             c.stamp = stamp;
             // MGP4_DUMP_TEXTURES=<frame>:<folder>: the textures decoded from that frame on as PAM files (RGBA, alpha doubled
