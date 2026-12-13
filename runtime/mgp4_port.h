@@ -46,6 +46,9 @@ namespace mgp4
     void installVu0(bozo::port::Registry &registry);
     // The game's VIF1 / GIF transfers fed to the native GS reader; MGP4_TRACE_DMA counts them (runtime/mgp4_dma.cpp).
     void installDrawing(bozo::libs::Libraries &libraries, uint8_t *ram);
+    // Waits until the drawing thread has read every transfer started so far (mgp4_dma.cpp): before the frame is taken,
+    // a save state, a reset, or a read of the GS's memory.
+    void drainDrawing();
     // The port's save-state section: the IOP modules' host.
     void installState(bozo::state::Sections &sections);
 } // namespace mgp4

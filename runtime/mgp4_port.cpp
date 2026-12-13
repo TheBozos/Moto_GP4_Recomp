@@ -90,6 +90,7 @@ namespace mgp4
             if (ctx->r[31].uw[0] == 0x260f54u)
             {
                 static uint64_t frames = 0;
+                drainDrawing();
                 mgp4::gs::nextFrame();
                 mgp4::gs::report(++frames);
                 mgp4::vu1::report(frames);
@@ -109,6 +110,7 @@ namespace mgp4
             std::memcpy(&buffer, ram + obj, 4);
             std::memcpy(&base, ram + obj + 4, 2);
             std::memcpy(&pages, ram + obj + 8, 4);
+            drainDrawing();
             if (static_cast<int32_t>(pages) > 0 && buffer && (buffer & 0x1ffffffu) + pages * 8192u <= 0x2000000u)
                 mgp4::gs::storeImage(base, 1, 0, 0, 64, pages * 32,
                                      reinterpret_cast<uint32_t *>(ram + (buffer & 0x1ffffffu)));

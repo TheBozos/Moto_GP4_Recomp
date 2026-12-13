@@ -157,6 +157,7 @@ namespace mgp4::gs
         };
         std::unordered_map<uint64_t, Cached> g_textures;
         uint64_t g_frame = 0; // the frames begun (texture dumps)
+        bool g_movie = false; // a movie played when these packets were sent (setMovie)
         std::map<std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>, uint64_t> g_texTrace;
 
         uint32_t expand16(uint32_t c)
@@ -295,7 +296,7 @@ namespace mgp4::gs
             // PS2X_TEXTURE_DUMP=1 writes each one once as <identity>.png to start a pack (docs/TEXTURE_PACKS.md). Not
             // a movie's pictures: while one plays, each picture is uploaded as a 1024 x 1024 CT32 texture (3,490 of
             // them, 14 GB, in a dump through the intro and the demo).
-            t->asset = !(psm <= 0x01 && mgp4::moviePlaying());
+            t->asset = !(psm <= 0x01 && g_movie);
             if (bozo::render::TextureDump &dump = bozo::render::TextureDump::instance(); dump.active())
             {
                 static const bool columns = [&dump] { dump.setSourceColumns("psm\ttex0\ttexa"); return true; }();
@@ -1489,6 +1490,7 @@ namespace mgp4::gs
     }
 
     uint64_t frame() { return g_frame; }
+    void setMovie(bool playing) { g_movie = playing; }
 
     void nextFrame()
     {

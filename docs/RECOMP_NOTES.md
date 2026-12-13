@@ -329,6 +329,17 @@ MIPS disassembler: REA has no MIPS lane on Windows), `irx.py` (IRX import/export
   the same results: the Time Trial lap's state is identical on all 13,000 frames): about 700 ms. The flag pipeline's
   slots are written only by the pairs exactly 4 back from a read (162 writes left; no measurable gain, kept). Still a few
   late frames at the start (heavier single frames); the rest of a race holds 60.
+- **2026-12-13: the drawing thread.** Sampled over the grid's start (Arcade, frames 4750-5340): the translated VU1
+  programs, VIF1's codes, the chains' walk and the GS reader were about half the game thread's time. None of it writes
+  back to the game (VU1's memory and the GS's are the reader's own), so `mgp4_dma.cpp` now copies each transfer's words
+  from RAM as it starts (the chain walked on the game thread, as RAM is then) and reads them in order on a thread of its
+  own. The game thread waits for it (`drainDrawing`) at the frame's end (before the renderer's frame is taken), before
+  a save state's GS and VU1 sections, at a reset and before the GS pages are read back (0x278f80). The movie flag
+  (movie pictures are not the game's textures) travels with each transfer. `PS2X_FRAME_STATS` over the start, the game
+  thread's work: 13 to 15 ms avg, 17 to 19 p95, 7 to 21 frames over 16.7 ms in 2 s before; 8.4 ms avg, 9 to 10 p95,
+  0 to 2 over now. The Time Trial lap's state is the same on all 13,000 frames, its captures identical, the intro and
+  demo's texture dump the same 224 textures. `MGP4_DRAW_THREAD=0` reads on the game thread (comparison); the DMA
+  traces (`MGP4_TRACE_DMA`, `MGP4_TRACE_TADR`) do too.
 
 ## HUD depth and the screen's size (2026-12-10)
 

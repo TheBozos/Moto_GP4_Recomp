@@ -214,6 +214,7 @@ namespace mgp4
         g_loaded.clear();
         resetSif();
         closeMovieForLoad();
+        drainDrawing();
         gs::reset();
         vu1::reset();
     }
@@ -287,6 +288,7 @@ namespace mgp4
                           sound->serialize(a);
                           if (!a.loading() || a.sectionLeft() > 0)
                           {
+                              drainDrawing();
                               gs::serialize(a);
                               vu1::state(a);
                           }
