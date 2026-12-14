@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-14
+
 ### Added
 - **Languages**: play in French, German, Italian or Spanish as well as English, as the European release could. The North American disc already holds every translation. Choose one in F2 > MotoGP 4, or in the launcher's Settings; the game switches the next time it starts.
 
