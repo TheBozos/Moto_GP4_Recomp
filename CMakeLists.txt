@@ -172,7 +172,7 @@ endif()
 
 # The game in a window (SDL3, OpenGL 3.3): the same port, the PC's pads and sound.
 if(MGP4_WINDOW)
-  add_executable(motogp4 runtime/mgp4_main.cpp ${mgp4_runtime_sources})
+  add_executable(motogp4 runtime/mgp4_main.cpp runtime/app/mgp4_settings_ui.cpp ${mgp4_runtime_sources})
   target_link_libraries(motogp4 PRIVATE mgp4_game bozo_host bozo_app $<$<PLATFORM_ID:Windows>:winmm>)
   target_include_directories(motogp4 PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${mgp4_audio_gen})
   add_dependencies(motogp4 mgp4_native_audio)

@@ -96,6 +96,15 @@
           "path": "{data}/video.ini"
         }
       ]
+    },
+    {
+      "id": "motogp4",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/motogp4.ini"
+        }
+      ]
     }
   ],
   "settings": [
@@ -124,6 +133,47 @@
       ],
       "defaults": {
         "video/mode": "windowed"
+      }
+    },
+    {
+      "id": "language",
+      "label": "Language",
+      "in": "motogp4",
+      "help": "The menus, the race's text and a new profile's country. All five languages are on the North American disc.",
+      "choices": [
+        {
+          "label": "English",
+          "set": {
+            "language": "en"
+          }
+        },
+        {
+          "label": "Français",
+          "set": {
+            "language": "fr"
+          }
+        },
+        {
+          "label": "Deutsch",
+          "set": {
+            "language": "de"
+          }
+        },
+        {
+          "label": "Italiano",
+          "set": {
+            "language": "it"
+          }
+        },
+        {
+          "label": "Español",
+          "set": {
+            "language": "es"
+          }
+        }
+      ],
+      "defaults": {
+        "language": "en"
       }
     },
     {

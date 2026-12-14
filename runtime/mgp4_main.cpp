@@ -221,6 +221,17 @@ int main(int argc, char **argv)
         std::printf("[mgp4] memory cards in %s\n", options.cardDir.c_str());
     }
 #endif
+    // The port's options (motogp4.ini, the language): a played game's, from the user folder; headless and scripted runs
+    // (as the memory cards above) take the defaults, so a test never depends on the player's choices. MGP4_LANGUAGE
+    // applies to both.
+    std::filesystem::path optionsFile;
+#ifdef MGP4_WITH_WINDOW
+    if (window && !windowOptions.hidden && options.padScript.empty() && !bozo::app::userDirectory().empty())
+        optionsFile = bozo::app::userDirectory() / "motogp4.ini";
+#endif
+    mgp4::options::load(optionsFile);
+    if (mgp4::options::language() != 0)
+        std::printf("[mgp4] language: %s\n", mgp4::options::languageName(mgp4::options::language()));
     options.gameTag = "SLUS-21159"; // a save state loads only into this game
     // MGP4_STALL_FIELDS=<n>: fields with no frame end before a run is stopped as stalled (debugging long loads).
     if (const char *v = std::getenv("MGP4_STALL_FIELDS"))
@@ -525,6 +536,7 @@ int main(int argc, char **argv)
             std::lock_guard lock(sessionMutex);
             session->host.requestLoad(bozo::app::stateSlotPath(slot));
         };
+        mgp4::options::registerSettingsTab();
         result = bozo::app::runWindow(windowOptions, game, &devices);
     }
     else

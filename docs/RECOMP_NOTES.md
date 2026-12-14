@@ -501,3 +501,24 @@ Checked (0.1.0, made from a local test commit, not published):
 - Checked: the whole dump recoloured as a pack recolours the demo (96 replacements loaded, the movie untouched). The
   Time Trial lap's state is identical on all 13,000 frames.
 
+## Languages (2026-12-14)
+
+- SLUS_211.59 keeps the European build's language code. Its getter, 0x15b7e0, is a stub answering 0. Its four callers:
+  - 0x1012b8: the text list, read once at boot. 0 is TextListUk, 1 Fr, 2 Ge, 3 It, 4 Sp.
+  - 0x120fe4: the HUD's text textures, Panel_TextEn / Fr / Ge / It / Sp.
+  - 0x109178: a new profile's country (USA, FRA, GER, ITA, SPA).
+  - 0x1a3944: a per-language value (1, or 2 for French) at +0x491c of its object; not identified.
+- The US disc's MOTOGP.DAT has all of these groups. The European disc (SCES_528.92, its group table at 0x3febc0, the
+  same 1,489 groups) holds byte-identical TextListFr / Ge / It / Sp and Panel_Text* groups. Its English (TextListEn and
+  TextListUk) differs, as do the menus' logo groups (MainMenu*, Startup), the trail images and some motions. So no data
+  comes from the European disc. Its executable reads TextListEn for English; the US one reads TextListUk.
+- `runtime/mgp4_options.cpp`: `language` in the user folder's `motogp4.ini` (en, fr, de, it, es), read by a played
+  game (window, shown, no pad script). Headless and scripted runs take English. `MGP4_LANGUAGE` wins over the file.
+  The override answers the language the boot began with, so a change applies at the next start.
+- The window's MotoGP 4 tab (`runtime/app/mgp4_settings_ui.cpp`) and recomplauncher.json's `language` setting write it.
+- Checked: hidden captures in all five languages, through the first-run questions, Single Player, the starting grid and
+  a race's HUD. Translated: the dialogs, the menus, the grid and the HUD's POSITION. "LAP 1 OF 5", "mph" and the
+  dashboard stay English in all five. The Time Trial lap's state is unchanged (English).
+- Not checked: the tab and the launcher's setting by hand. The file's reading and writing were checked with a test
+  program.
+

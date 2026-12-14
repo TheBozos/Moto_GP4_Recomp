@@ -134,11 +134,18 @@ namespace mgp4
             func_0x266e04(ram, ctx, rt);
             ctx->pc = ra;
         }
+        // The game's language (0x15b7e0): 0 English, 1 French, 2 German, 3 Italian, 4 Spanish. The US build answers 0
+        // always; the rest of its code and the US disc's data have all five: the text list (0x1012b8: TextListUk / Fr /
+        // Ge / It / Sp), the HUD's text (0x120fe4: Panel_TextEn..Sp), a new profile's country (0x109178) and 0x1a3944.
+        // Answered with the chosen one (runtime/mgp4_options.cpp), fixed for the boot: the text is read once.
+        int g_bootLanguage = 0; // options::language() when this boot began (install)
+        void gameLanguage(uint8_t *, R5900Context *ctx, Runtime *) { returnValue(ctx, g_bootLanguage); }
     } // namespace
 
     void install(Runtime &, bozo::port::Registry &r, bozo::libs::Libraries &, PortHost host)
     {
         g_host = std::move(host);
+        g_bootLanguage = options::language();
         installModuleLoads(r);
         installSif(r);
         installMovies(r);
@@ -151,5 +158,6 @@ namespace mgp4
         r.registerFunction(0x30e4b0, gifPacketPending); // a GIF packet made pending after its kick: completed
         r.registerFunction(0x278f80, saveGsPages);      // the GS pages saved for a temp texture: from the reader's memory
         r.registerFunction(0x2acd60, waitSema);         // WaitSema: the field wait's ends the frame
+        r.registerFunction(0x15b7e0, gameLanguage);     // the language: the one chosen
     }
 } // namespace mgp4

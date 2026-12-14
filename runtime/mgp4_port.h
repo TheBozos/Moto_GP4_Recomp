@@ -4,8 +4,25 @@
 #include "bozo/port.h"
 #include "bozo/state.h"
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <string>
+
+namespace mgp4::options
+{
+    // The port's options (runtime/mgp4_options.cpp): motogp4.ini in the user folder.
+    // The game's languages, in its own order (0x15b7e0's answer): English, French, German, Italian, Spanish.
+    constexpr int kLanguages = 5;
+    int language();
+    void setLanguage(int language); // read by the game at its next boot
+    const char *languageCode(int language); // en, fr, de, it, es
+    const char *languageName(int language); // in the language itself (UTF-8)
+    // Reads the file (none: the defaults), then MGP4_LANGUAGE; save() writes it back (nothing without a file).
+    void load(const std::filesystem::path &file);
+    void save();
+    // The window's MotoGP 4 tab (runtime/app/mgp4_settings_ui.cpp, the window build only).
+    void registerSettingsTab();
+}
 
 namespace mgp4
 {
