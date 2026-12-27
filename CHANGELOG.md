@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-27
+
 ### Added
 - **Progressive triggers**: bind a gamepad's analog triggers to the buttons you accelerate and brake with (F2 > Controls; Cross and Square by default) and the throttle and brake follow how far you press them, over the whole travel. Before, nothing happened until half way, then the bike went to full throttle. F2 > MotoGP 4 > Analog triggers sets how far to press for full throttle or braking.
 
