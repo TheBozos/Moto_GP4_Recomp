@@ -35,6 +35,9 @@ option(MGP4_WINDOW "Build the SDL3 native game window (motogp4) next to mgp4-hea
 option(MGP4_GUI_SUBSYSTEM "motogp4.exe without a console window (the release's build, tools/mgp4_build.py)" OFF)
 set(BOZO_APP ${MGP4_WINDOW} CACHE BOOL "" FORCE)
 set(BOZO_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+# No online play here: without this the engine downloads the library of its invite codes as it is configured, and the
+# player's build (the kit) is an offline one.
+set(BOZO_INVITES OFF CACHE BOOL "" FORCE)
 # The movies' decoder (BozoEngine's libmpeg: FFmpeg's MPEG-2 video, runtime/mgp4_movie.cpp): a minimal static FFmpeg in
 # MGP4_FFMPEG_ROOT when there is one (the release's build kit), handed to BozoEngine as BOZO_FFMPEG_ROOT. Without it the
 # system's FFmpeg through pkg-config (MSYS2's: its DLLs beside the game); without any, the movies are skipped. The
