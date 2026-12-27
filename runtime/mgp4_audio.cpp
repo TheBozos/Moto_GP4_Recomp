@@ -295,6 +295,9 @@ namespace mgp4
                           // The EE services the IOP modules call (NUFE): states saved before them keep the run's own.
                           if (!a.loading() || a.sectionLeft() > 0)
                               serializeSif(a, *g_libraries);
+                          // The 4-player race's finishers: states saved before it have none.
+                          if (!a.loading() || a.sectionLeft() > 0)
+                              serializeSplitGrid(a);
                       },
                       []
                       {

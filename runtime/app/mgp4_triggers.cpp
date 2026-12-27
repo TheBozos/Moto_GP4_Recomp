@@ -42,8 +42,8 @@ namespace mgp4
             int full = 0;
             bool operator==(const Setup &) const = default;
         };
-        static std::array<Setup, 2> applied;
-        for (int player = 0; player < 2; ++player)
+        static std::array<Setup, 4> applied;
+        for (int player = 0; player < 4; ++player)
         {
             uint32_t map = 0;
             std::memcpy(&map, ram + kControllers + kControllerSize * static_cast<uint32_t>(player) + kMapAt, 4);

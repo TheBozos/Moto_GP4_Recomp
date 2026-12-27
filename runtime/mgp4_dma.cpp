@@ -9,6 +9,9 @@
 #include "mgp4_port.h"
 #include "mgp4_gs.h"
 #include "mgp4_vu1.h"
+#ifdef MGP4_WITH_WINDOW
+#include "bozo/app/profiler.h"
+#endif
 #include "bozo/libs/libraries.h"
 #include "bozo/port.h"
 #include "bozo/render/renderer.h"
@@ -169,7 +172,7 @@ namespace mgp4
                     i = (i + 1 + 3) & ~size_t(3);
                     const size_t words = i < w.size() ? std::min(4 * q, w.size() - i) : 0;
                     if (words)
-                        mgp4::gs::packets(reinterpret_cast<const uint8_t *>(w.data() + i), words * 4);
+                        toGs(reinterpret_cast<const uint8_t *>(w.data() + i), words * 4);
                     i += 4 * q;
                     continue;
                 }
@@ -181,10 +184,113 @@ namespace mgp4
             }
         }
 
+        void nameThread([[maybe_unused]] const char *name) // (the window's profiler)
+        {
+#ifdef MGP4_WITH_WINDOW
+            bozo::app::profiler::registerThread(name);
+#endif
+        }
+
+        // The GS reader's thread: the drawing thread's second half. What VIF1 and the VU1 programs send the GS (PATH2's
+        // DIRECTs, PATH1's kicks) and the GIF's own transfers go to it in order, many packets at a time, and it reads them
+        // into the renderer's draws while the next vertices are transformed.
+        struct ReadThread
+        {
+            struct Batch
+            {
+                bool movie = false;
+                std::vector<uint8_t> bytes;
+                std::vector<uint32_t> sizes; // each packet's
+            };
+            static constexpr size_t kBatch = 64 * 1024;
+            std::mutex mutex;
+            std::condition_variable work, done;
+            std::deque<Batch> batches;
+            std::vector<Batch> spare;
+            Batch filling; // (the drawing thread's)
+            bool busy = false, started = false;
+
+            void run()
+            {
+                nameThread("GS reader");
+                std::unique_lock<std::mutex> lock(mutex);
+                for (;;)
+                {
+                    work.wait(lock, [this] { return !batches.empty(); });
+                    Batch batch = std::move(batches.front());
+                    batches.pop_front();
+                    busy = true;
+                    lock.unlock();
+                    mgp4::gs::setMovie(batch.movie);
+                    size_t at = 0;
+                    for (const uint32_t size : batch.sizes)
+                    {
+                        mgp4::gs::packets(batch.bytes.data() + at, size);
+                        at += size;
+                    }
+                    batch.bytes.clear();
+                    batch.sizes.clear();
+                    lock.lock();
+                    if (spare.size() < 32)
+                        spare.push_back(std::move(batch));
+                    busy = false;
+                    if (batches.empty())
+                        done.notify_all();
+                }
+            }
+            void add(const uint8_t *data, size_t size)
+            {
+                filling.bytes.insert(filling.bytes.end(), data, data + size);
+                filling.sizes.push_back(static_cast<uint32_t>(size));
+                if (filling.bytes.size() >= kBatch)
+                    submit();
+            }
+            void submit()
+            {
+                if (filling.sizes.empty())
+                    return;
+                const bool movie = filling.movie;
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    if (!started)
+                    {
+                        started = true;
+                        std::thread([this] { run(); }).detach();
+                    }
+                    batches.push_back(std::move(filling));
+                    filling = Batch{};
+                    if (!spare.empty())
+                    {
+                        filling = std::move(spare.back());
+                        spare.pop_back();
+                    }
+                }
+                filling.movie = movie;
+                work.notify_one();
+            }
+            void movie(bool playing) // (of the packets that follow)
+            {
+                if (filling.movie != playing)
+                    submit();
+                filling.movie = playing;
+            }
+            void drain()
+            {
+                std::unique_lock<std::mutex> lock(mutex);
+                done.wait(lock, [this] { return batches.empty() && !busy; });
+            }
+        };
+        ReadThread &readThread()
+        {
+            static ReadThread *s_thread = new ReadThread; // (never destroyed, as the drawing thread)
+            return *s_thread;
+        }
+        thread_local bool t_drawing = false; // the drawing thread: its packets go on to the GS reader's
+
         // The drawing thread: the transfers' words, copied from RAM as each one starts (the game thread's part), are read
-        // in order on a thread of their own: VIF1's codes with the VU1 programs they start, and the GS reader with the
-        // renderer's draws, as the console's VIF1, VU1 and GS run beside the EE. Nothing of it goes back to the game (VU1
-        // and the GS write no RAM here), so the game runs the same. The game thread waits for it at each frame's end
+        // in order on two threads of their own: VIF1's codes with the VU1 programs they start on this one, the GS reader
+        // with the renderer's draws on the next (ReadThread), as the console's VIF1, VU1 and GS run beside the EE. Nothing of it goes back to the game (VU1
+        // and the GS write no RAM here), so the game runs the same. The game thread waits for both at each frame's end
         // (the renderer's frame is taken then), before a save state or a reset, and before the GS's memory is read back.
         // MGP4_DRAW_THREAD=0: all on the game thread (comparison); so too while MGP4_TRACE_DMA or MGP4_TRACE_TADR trace.
         void drawVif(const std::vector<uint32_t> &w);
@@ -204,6 +310,9 @@ namespace mgp4
 
             void run()
             {
+                nameThread("drawing");
+                t_drawing = true;
+                ReadThread &reader = readThread();
                 std::unique_lock<std::mutex> lock(mutex);
                 for (;;)
                 {
@@ -212,13 +321,15 @@ namespace mgp4
                     jobs.pop_front();
                     busy = true;
                     lock.unlock();
-                    mgp4::gs::setMovie(job.movie);
+                    reader.movie(job.movie);
                     if (job.channel == 1u)
                         drawVif(job.words);
                     else
-                        mgp4::gs::packets(reinterpret_cast<const uint8_t *>(job.words.data()), job.words.size() * 4);
+                        toGs(reinterpret_cast<const uint8_t *>(job.words.data()), job.words.size() * 4);
                     job.words.clear();
                     lock.lock();
+                    if (jobs.empty())
+                        reader.submit(); // (before the drain sees this thread idle)
                     if (spare.size() < 64)
                         spare.push_back(std::move(job.words));
                     busy = false;
@@ -297,10 +408,10 @@ namespace mgp4
                 std::printf("[mgp4:dma] ch%u chcr %08x madr %08x qwc %u tadr %08x\n", channel, c.chcr, c.madr, c.qwc, c.tadr);
             std::vector<uint32_t> words;
             unsigned tags = 0;
-            const bool threaded = g_drawThreadOn && !g_limit && !std::getenv("MGP4_TRACE_TADR");
+            static const uint32_t traceTadr = [] { const char *e = std::getenv("MGP4_TRACE_TADR"); return e ? static_cast<uint32_t>(std::strtoul(e, nullptr, 0)) : 0u; }();
+            const bool threaded = g_drawThreadOn && !g_limit && !traceTadr;
             if (threaded)
                 words = drawThread().buffer();
-            static const uint32_t traceTadr = [] { const char *e = std::getenv("MGP4_TRACE_TADR"); return e ? static_cast<uint32_t>(std::strtoul(e, nullptr, 0)) : 0u; }();
             // MGP4_TRACE_TADR=<address>: the first chain from that tag, its tags and VIF codes printed (study).
             if (chain && traceTadr && c.tadr == traceTadr)
             {
@@ -339,10 +450,21 @@ namespace mgp4
         }
     } // namespace
 
+    void toGs(const uint8_t *data, size_t size)
+    {
+        if (t_drawing)
+            readThread().add(data, size);
+        else
+            gs::packets(data, size);
+    }
+
     void drainDrawing()
     {
         if (g_drawThreadOn)
+        {
             drawThread().drain();
+            readThread().drain();
+        }
     }
 
     void installDrawing(bozo::libs::Libraries &libraries, uint8_t *ram)

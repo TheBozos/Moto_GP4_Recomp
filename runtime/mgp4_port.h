@@ -55,6 +55,12 @@ namespace mgp4
     void updateTriggers(const uint8_t *ram);
     // The game's EE RPC servers made native services (save states).
     void serializeSif(bozo::state::Archive &a, bozo::libs::Libraries &libraries);
+    // AI riders in the 4-player race (runtime/mgp4_split_grid.cpp): its native sites, and the finishers in a state.
+    void installSplitGrid(bozo::port::Registry &registry);
+    void serializeSplitGrid(bozo::state::Archive &a);
+    // "4 + AI" in the game's own Players list (runtime/mgp4_split_menu.cpp): its native sites, and whether it is the choice.
+    bool splitMenu(uint8_t *ram, R5900Context *ctx, uint32_t pc);
+    bool splitGridChosen(const uint8_t *ram);
     // The game's movies, played natively (runtime/mgp4_movie.cpp).
     void installMovies(bozo::port::Registry &registry);
     // Whether the movies play when MGP4_MOVIES does not say (a window run without a pad script: a scripted run counts
@@ -71,6 +77,8 @@ namespace mgp4
     // Waits until the drawing thread has read every transfer started so far (mgp4_dma.cpp): before the frame is taken,
     // a save state, a reset, or a read of the GS's memory.
     void drainDrawing();
+    // A packet for the GS reader, from VIF1 and VU1: read at once, or on the reader's thread behind the drawing thread's.
+    void toGs(const uint8_t *data, size_t size);
     // The port's save-state section: the IOP modules' host.
     void installState(bozo::state::Sections &sections);
 } // namespace mgp4

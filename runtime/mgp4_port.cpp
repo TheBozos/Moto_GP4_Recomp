@@ -150,6 +150,7 @@ namespace mgp4
         installSif(r);
         installMovies(r);
         installVu0(r);
+        installSplitGrid(r);
         r.registerFunction(0x2b6b20, loadExecPS2); // LoadExecPS2 (the SDK wrapper; syscall 6 is not in the engine)
         r.registerFunction(0x2a9890, cdDiskReadyNew); // libcdvd 3.1's new sceCdDiskReady
         r.registerFunction(0x2a9ab0, cdRead);      // sceCdRead: the archive reader's loop (0x100d20) ends

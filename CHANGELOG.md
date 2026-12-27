@@ -4,6 +4,14 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- **4-player split screen**: Multiplayer, Split Screen - VS now takes three or four players, a controller each (F2 > Controls sets them). The game looks for its multitap in the second controller port; the port now plugs it in there.
+- **AI riders in the 4-player race**: a new row in the game's own Players list, "4 + AI", under 2, 3 and 4. 17 AI riders fill the grid, 21 bikes in all, as in the game's own 2-player Grand Prix. The four players start behind them; the results rank the four. The row needs four controllers, as "4" does.
+- Progressive triggers for players 3 and 4.
+
+### Changed
+- The drawing runs on two CPU cores instead of one, beside the game itself: busy races hold 60 frames a second more easily.
+
 ## [0.1.5] - 2026-12-27
 
 ### Added

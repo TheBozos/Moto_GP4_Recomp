@@ -287,6 +287,8 @@ int main(int argc, char **argv)
         auto &d = session->d;
         mgp4::installAudio(host.libraries(), d.runtime().memory.ram());
         mgp4::installDrawing(host.libraries(), d.runtime().memory.ram());
+        // The game opens a multitap in port 2 (0x26d040): players 2-4 on it, player 1 on port 1.
+        host.libraries().pad.multitapPort = 1;
         d.setFunctions(mgp4_function_table, mgp4_function_count, mgp4_resume_table, mgp4_resume_count);
         mgp4::PortHost portHost;
         portHost.exec = [&host, &execRequest](const std::string &path)

@@ -542,7 +542,63 @@ Issue 3: a trigger bound to Cross did nothing until half way, then gave full thr
   up rides the same; the brake does nothing at 44, bites at 50 (from 263 km/h, 65 frames later: coasting 151, 50 148,
   64 130, 80 107) and is full by 102. The third control's effect was not found: held at 255 on the straight it changes
   nothing in the traced state, though its value (+56) follows the pressure.
-- `runtime/app/mgp4_triggers.cpp` reads both players' maps at each frame end and gives the triggers bound to those
+- `runtime/app/mgp4_triggers.cpp` reads each player's map at each frame end and gives the triggers bound to those
   buttons the range (input::setTriggerCurve, BozoEngine 0.7.105): accelerator 26 to 102, brake 44 to 102, third control
   1 to 255, from 5% of the travel to `trigger_full` % (`motogp4.ini`, 30-100, 100 by default; the MotoGP 4 tab). The
   button counts as pressed past half way, as before (menus). Keys and digital buttons give the full 255.
+
+## 4-player split screen, with AI riders (2026-12-27)
+
+The game's own 4-player race (Split Screen - VS, CMulti4pRaceJob, race mode 10 at 0x4bf250) needed only its controllers:
+the game opens the multitap in controller port 2 (sceMtapPortOpen(1)), so player 1 is port 1 and players 2-4 port 2's
+slots A-C. BozoEngine's `PadState::multitapPort` = 1 (0.7.107) says so (runtime/mgp4_main.cpp).
+
+"4 + AI", a row added to the game's Players list, adds 17 AI riders, for the 21 of the 2-player Grand Prix (mode 11). All in runtime/mgp4_split_grid.cpp, as native sites (`Registry::nativeSites`): the
+handler replaces one instruction or lets it run. Without that choice no AI is listed and every site lets the game's run.
+
+- The loader (0x352ae8) takes the players at +744 and a list of AI riders at +1164, which the VS leaves empty: filled
+  at 0x195450 from the class's table for the track (0x58a200, 0x58a890, 0x58af20: 21 a row).
+- 0x209878 writes the race's counts as 4, 4 and 0: 0x209974 and 0x209980 give 21 and 17, 0x13d990 / 0x13d99c the AI's.
+- The AI's set-up and pace read the mode, and the Grand Prix's object: the mode reads in 0x13d138-0x141bfc answer 11,
+  the object's reads give this race's leading human, leading AI rider, laps and clock.
+- The AI's racing line and pace are a file, `CCarArcade<track>`, that a VS neither loads nor reads. Without it the AI
+  stood still and sank into the track. 0x10448c: the loader sees a Grand Prix (type 9) and loads it; 0x209c74: its
+  entries are looked up by name into 0x4bf238-240, 0x4e3f50, 0x4e3f58.. and 0x4e3f68...
+- The grid: 0x13cac0 puts the players behind the AI.
+- The places: the game sorts four (0x20d874, 0x20ea40), here all; each player's is at race + 0x86160 + 172, 648, 696,
+  744, from 0. The HUD's panel (0x4fcf90) has one digit: 0x130eb4 / 0x130ecc draw two from 10th on.
+- The results have room for the four: 0x20e83c ends the last sort at 4 (over 21 it wrote past its array, and the game
+  crashed leaving the replay), 0x2474a0-0x2474c4 rank the players among themselves.
+
+Checked, hidden runs with four pad scripts: Phakisa MotoGP over 9,500 frames and 125cc, Mugello 250cc; pause, restart
+(the AI sets off again) and quit; a finish forced by setting
+the lap counts (5th, 10th, 11th and 21st: FINISH!, the replay with the whole grid, the results, the menu again); a state
+saved in the race and loaded in a new process ends with the same RAM 1,100 frames later. 3-player races keep the game's
+own grid. The Arcade race and the 2-player Grand Prix end with the RAM they had before the menu's row, but for some 50
+words the menu left behind, which point at the copied tables. In the menu: the four rows both ways round, back from
+Circuit and after a race (the row stays chosen), then a plain 4 (no AI) or a second race with AI, all five languages,
+and two or three controllers (the row dimmed). Not done: a whole race ridden to its finish, or four people playing.
+
+Speed: Mugello's start straight, 21 riders in four views, 100-120 frames a 2 s, was the drawing thread's limit (the VU1
+programs and the GS reader, one after the other). The GS reader now has its own thread behind it (`ReadThread`,
+runtime/mgp4_dma.cpp): work per frame 18 ms to 14.4, 60 frames a second; the game's RAM is the same.
+
+### The row in the game's menu (runtime/mgp4_split_menu.cpp)
+
+The menus are a converted Flash movie, "mainmenu": magic `SWG`, then tables by 32-bit offsets from its start, which stay
+offsets in RAM. The header has the matrices (+0x34, count +0x38; 64 bytes, x and y at floats 12 and 13), the characters
+(+0x5c, +0x60; type and definition) and the texts' keys (+0x94, count +0x90). A sprite (type 5) is {depths, labels, their
+count, frames, their count}, a frame {list, count}, and each frame lists everything it shows, in the depths' order:
+4 {depth, character, instance name, 0, matrix}, 5 the same with a colour, 0 / 1 / 2 / 3 what an earlier entry placed,
+unchanged / recoloured / moved / both, 6 a script (Flash's bytecode, with 32-bit string numbers).
+
+- The Players window is sprite 0xe5a, its cursor 0xe51, its controllers' check 0xe59, which dims the rows of missing
+  players. As 0x1a06c8 hands the movie to its player, the port gives them a fourth row: the lists and the scripts are
+  copied from the movie with the row's entries, the tables that need one more entry are copied whole, and the boxes are
+  the Multiplayer list's (shape 0x182). The copies are at 0x80000-0xfffff, which the game never uses. A movie with other
+  numbers is left alone, and said so on stderr.
+- Scripts and game talk by numbered values: 210 is the number of players, read at 0x1a58b4 and written at 0x1a8530. The
+  row writes 5, kept as 4 and a flag at 0x80000 (so states hold it); only the window, asking by a number of its own
+  (0x5210), reads 5 back.
+- A label's key ends in the text's number, looked up at 0x131c50; one the list has not ends at 0x131c94, where the row's
+  text is given, in the font's numbers: "4 + AI", "4 + IA" (French, Italian, Spanish) or "4 + KI" (German).

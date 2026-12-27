@@ -7,6 +7,7 @@
 // begins in one image and goes on in the other where it branches out.
 #include "mgp4_vu1.h"
 #include "mgp4_gs.h"
+#include "mgp4_port.h"
 
 #include <algorithm>
 #include <array>
@@ -120,7 +121,7 @@ namespace mgp4::vu1
                 if ((tag[0] >> 15) & 1) // EOP
                     break;
             }
-            mgp4::gs::packets(packet.data(), packet.size());
+            mgp4::toGs(packet.data(), packet.size());
         }
 
         // MSCAL / MSCALF (start at imm), MSCNT (go on): TOP and ITOP latched, the double buffer flipped, the program run.
