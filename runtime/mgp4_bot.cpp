@@ -4,6 +4,9 @@
 //   (tools/mgp4_route_compare.py) and a CPU rider's line recorded (tools/mgp4_route_line.py).
 // - MGP4_BOT=LINE (MGP4_BOT_FROM=frame): from that frame the player's Cross and left stick come from an autopilot that
 //   follows LINE (a CPU rider's line, "x z speed" a point) by pure pursuit; the pad script's other buttons pass.
+//   MGP4_BOT_PRESSURE=0..255: how hard Cross is held when it is (255), to measure the game's analog throttle.
+//   MGP4_BOT_HOLD=<0-11>=<0-255>@<from>-<to>: in those frames no Cross or Square, and that byte of the pad's twelve
+//   pressures alone at that value (7 Square, 8 L1, then as kPadPressureOrder), to measure the brakes.
 // Both read the game's rider array: 21 riders of 0x7d0 bytes, the player first, each one's world position (x, y, z
 // floats) at 0x4555e0 + 0x7d0 * n; the player's speed (km/h, float) at 0x687cc8.
 #include "mgp4_port.h"
@@ -67,6 +70,15 @@ namespace mgp4
                     bend_[i] = std::clamp(kBend * std::sqrt(r), 15.0f, 260.0f);
                 }
                 log_ = std::getenv("MGP4_BOT_LOG") != nullptr;
+                if (const char *h = std::getenv("MGP4_BOT_HOLD"))
+                {
+                    int byte = -1, value = 0;
+                    unsigned at = 0, until = 0;
+                    if (std::sscanf(h, "%d=%d@%u-%u", &byte, &value, &at, &until) == 4 && byte >= 0 && byte < 12)
+                        holdByte_ = byte, holdValue_ = static_cast<uint8_t>(value), holdFrom_ = at, holdUntil_ = until;
+                }
+                if (const char *t = std::getenv("MGP4_BOT_PRESSURE"))
+                    pressure_ = static_cast<uint8_t>(std::clamp(std::atoi(t), 0, 255));
                 if (const char *s = std::getenv("MGP4_BOT_SIGN"))
                     sign_ = std::atof(s) < 0 ? -1.0f : 1.0f;
             }
@@ -84,7 +96,7 @@ namespace mgp4
                 if (throttle_)
                 {
                     out.buttons |= bozo::libs::kPadCross;
-                    out.pressure[6] = 255;
+                    out.pressure[6] = pressure_;
                 }
                 if (brake_)
                 {
@@ -92,6 +104,12 @@ namespace mgp4
                     out.pressure[7] = 255;
                 }
                 out.lx = stick_;
+                if (holdByte_ >= 0 && frame >= holdFrom_ && frame < holdUntil_)
+                {
+                    out.buttons &= ~static_cast<uint16_t>(bozo::libs::kPadCross | bozo::libs::kPadSquare);
+                    out.pressure[6] = out.pressure[7] = 0;
+                    out.pressure[static_cast<size_t>(holdByte_)] = holdValue_;
+                }
             }
             void rumble(int player, bool small, uint8_t large) override
             {
@@ -195,6 +213,10 @@ namespace mgp4
             std::vector<float> bend_;
             uint64_t from_;
             uint32_t lastFrame_ = ~0u;
+            uint8_t pressure_ = 255; // the throttle's (Cross's) pressure
+            int holdByte_ = -1;      // MGP4_BOT_HOLD
+            uint8_t holdValue_ = 0;
+            uint32_t holdFrom_ = 0, holdUntil_ = 0;
             bool started_ = false, throttle_ = false, brake_ = false, log_ = false;
             float lastX_ = 0, lastZ_ = 0, headX_ = 1, headZ_ = 0, sign_ = 1;
             size_t index_ = 0;

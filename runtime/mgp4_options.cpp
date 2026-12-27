@@ -4,8 +4,11 @@
 // disc holds every translation (MOTOGP.DAT's TextListUk / Fr / Ge / It / Sp, Panel_TextEn / Fr / Ge / It / Sp); only
 // its getter (0x15b7e0) answers English always. The game reads it once, as it boots (the text list, 0x1012b8), so a
 // change applies at the next start. MGP4_LANGUAGE (en, fr, de, it, es or 0-4) wins over the file.
+//
+// trigger_full: how far an analog trigger goes for full throttle or brake (app/mgp4_triggers.cpp).
 #include "mgp4_port.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cctype>
@@ -22,6 +25,7 @@ namespace mgp4::options
         constexpr std::array<const char *, kLanguages> kNames = {"English", "Fran\xc3\xa7" "ais", "Deutsch", "Italiano",
                                                                  "Espa\xc3\xb1ol"};
         std::atomic<int> g_language{0};
+        std::atomic<int> g_triggerFull{100};
         std::filesystem::path g_path;
 
         std::string trim(const std::string &s)
@@ -53,6 +57,9 @@ namespace mgp4::options
             g_language.store(language, std::memory_order_relaxed);
     }
 
+    int triggerFull() { return g_triggerFull.load(std::memory_order_relaxed); }
+    void setTriggerFull(int percent) { g_triggerFull.store(std::clamp(percent, 30, 100), std::memory_order_relaxed); }
+
     void load(const std::filesystem::path &file)
     {
         g_path = file;
@@ -70,6 +77,12 @@ namespace mgp4::options
                     const int l = parseLanguage(trim(line.substr(eq + 1)));
                     if (l >= 0)
                         setLanguage(l);
+                }
+                else if (trim(line.substr(0, eq)) == "trigger_full")
+                {
+                    const int percent = std::atoi(trim(line.substr(eq + 1)).c_str());
+                    if (percent > 0)
+                        setTriggerFull(percent);
                 }
             }
         }
@@ -91,5 +104,7 @@ namespace mgp4::options
         out << "# MotoGP 4's options (the window's MotoGP 4 tab, F2)\n";
         out << "# language: en, fr, de, it or es (applies when the game next starts)\n";
         out << "language = " << languageCode(language()) << "\n";
+        out << "# trigger_full: how far a gamepad's analog trigger goes for full throttle or brake, in percent (30-100)\n";
+        out << "trigger_full = " << triggerFull() << "\n";
     }
 } // namespace mgp4::options

@@ -50,6 +50,7 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 | MotoGP 4 Launcher (`launcher/`): `--self-check` refuses a file of zeros and accepts the disc; its window (Play, Settings, Maintenance) not yet clicked through by hand | ✅ self-check only |
 | `tools/apply_update.py`: a release zip installed over an installed and built release (build/ and game/ kept, files in use set aside), the game rebuilt and played the same | ✅ locally, from a zip file (not yet from a GitHub download); files the update does not change are left as they are, so the rebuild after it compiles only what changed (the same zip again: 0.4 s) |
 | Languages: English, French, German, Italian and Spanish, from the North American disc (F2 > MotoGP 4, or the launcher's Settings; applies at the next start) | ✅ menus, dialogs, grid and HUD text checked in all five |
+| Analog triggers as progressive throttle and brake: bind them to Cross and Square in F2 > Controls (or to the buttons of the layout chosen in the game); F2 > MotoGP 4 sets how far to press for full | ✅ measured with a virtual gamepad; not yet ridden by hand |
 | Texture packs: the game's textures dumped (`PS2X_TEXTURE_DUMP=1`) and replaced by a player's own images ([docs/TEXTURE_PACKS.md](docs/TEXTURE_PACKS.md)) | ✅ |
 | Linux build (WSL Ubuntu 26.04, GCC 15): the Time Trial lap's state matches Windows on all 13,000 frames, its pictures within rounding; the `-linux.tar.gz` package builds the game from the disc in 339 s and plays the intro and the demo | ✅ |
 

@@ -363,6 +363,7 @@ int main(int argc, char **argv)
                 if (f >= p.from && f <= p.to)
                     std::memcpy(d.runtime().memory.ram() + p.addr, &p.value, 4);
 #ifdef MGP4_WITH_WINDOW
+            mgp4::updateTriggers(d.runtime().memory.ram());
             // The game's Screen Type (Options, Screen): 16:9 draws the race anamorphic, for a TV that stretches it. The
             // settings routine (0x1b230c) copies the option to 0x430b6c, which the race camera reads (0x232fe8,
             // 0x233b40); the window shows a 16:9 picture while it is set, as such a TV does (the menus too).

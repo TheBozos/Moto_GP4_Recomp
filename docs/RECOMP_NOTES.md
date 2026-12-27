@@ -411,6 +411,8 @@ The runner's tools for it (runtime/mgp4_bot.cpp, runtime/mgp4_main.cpp):
   and keeps to a limit from the line's bend (`MGP4_BOT_BEND` sqrt(radius) km/h, default 10, 15 to 260, less
   `MGP4_BOT_BRAKING` km/h, default 2, a unit of braking ahead). On the trail image's line, 16 laps in 7070 frames
   within 16 units of the line; 19 and 22 run wider and are no faster.
+- `MGP4_BOT_PRESSURE=0..255`: how hard the autopilot holds Cross. `MGP4_BOT_HOLD=<0-11>=<0-255>@<from>-<to>`: in those
+  frames neither Cross nor Square, and that one of the pad's twelve pressures alone. Both for "Analog triggers" below.
 - `MGP4_POKE=addr=value[@from-to],...`: a word of RAM written at frame ends (test cheats).
 - The lines (`tools/mgp4_route_line.py`), made from the player's disc in the out dir, not kept in the repository: the
   CPU riders' (an Arcade race, CPU rider 2 from frame 8600), which takes the bike from the pit exit across the timing
@@ -522,3 +524,25 @@ Checked (0.1.0, made from a local test commit, not published):
 - Not checked: the tab and the launcher's setting by hand. The file's reading and writing were checked with a test
   program.
 
+## Analog triggers (2026-12-27)
+
+Issue 3: a trigger bound to Cross did nothing until half way, then gave full throttle.
+
+- The game reads pressures. Player n's controller object is at 0x4be478 + 508 n; 0x138e68 computes its actions: the
+  accelerator at +40, the brake at +48, the third control (L2 by default) at +56, a byte each. The word at +504 points
+  at the chosen layout's map (signed bytes): +9 the accelerator and brake's mode, +10 and +11 their sources, +13 the
+  third control's mode, +14 its source. Modes: 4 on / off, 5 a stick, 6 the pressure x 1.7, 7 the raw pressure.
+  Sources (0x26ca98): under 16 a button's bit, from 16 the pad data's bytes after the buttons (16-19 the sticks, 20-31
+  the pressures). The layouts' tables: 0x4bef78 (accelerator and brake, 12 of five words), 0x4bf068 (third control).
+- The tables pair a pressure with its button (29 with R1's, 30 with L2's, 31 with R2's), which gives the DualShock 2's
+  order: L1, R1, L2, R2. BozoEngine had L1, L2, R1, R2 (its first port's reference), so R1's pressure reached the game
+  as L2's. Fixed in BozoEngine 0.7.105.
+- The game answers to part of the range, a thumb's on a DualShock 2. Measured at Phakisa: the throttle moves the bike
+  from about 26 (km/h at frame 5300, held from 4900: 26 0.7, 38 5.5, 50 24, 64 77, 72 126) and every pressure from 102
+  up rides the same; the brake does nothing at 44, bites at 50 (from 263 km/h, 65 frames later: coasting 151, 50 148,
+  64 130, 80 107) and is full by 102. The third control's effect was not found: held at 255 on the straight it changes
+  nothing in the traced state, though its value (+56) follows the pressure.
+- `runtime/app/mgp4_triggers.cpp` reads both players' maps at each frame end and gives the triggers bound to those
+  buttons the range (input::setTriggerCurve, BozoEngine 0.7.105): accelerator 26 to 102, brake 44 to 102, third control
+  1 to 255, from 5% of the travel to `trigger_full` % (`motogp4.ini`, 30-100, 100 by default; the MotoGP 4 tab). The
+  button counts as pressed past half way, as before (menus). Keys and digital buttons give the full 255.

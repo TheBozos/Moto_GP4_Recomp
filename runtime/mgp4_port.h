@@ -15,6 +15,8 @@ namespace mgp4::options
     constexpr int kLanguages = 5;
     int language();
     void setLanguage(int language); // read by the game at its next boot
+    int triggerFull();                 // an analog trigger's travel for full throttle or brake, in percent
+    void setTriggerFull(int percent);  // 30-100; applies at once
     const char *languageCode(int language); // en, fr, de, it, es
     const char *languageName(int language); // in the language itself (UTF-8)
     // Reads the file (none: the defaults), then MGP4_LANGUAGE; save() writes it back (nothing without a file).
@@ -48,6 +50,9 @@ namespace mgp4
     // (MGP4_TRACE_STATE), installed at each boot; traceState at each frame end.
     void installBot(bozo::libs::Libraries &libraries, const uint8_t *ram);
     void traceState(uint64_t frame, const uint8_t *ram);
+    // A gamepad's analog triggers over the pressures the game's throttle and brake answer to, on the buttons its
+    // chosen layout reads (runtime/app/mgp4_triggers.cpp, the window build only): called at each frame end.
+    void updateTriggers(const uint8_t *ram);
     // The game's EE RPC servers made native services (save states).
     void serializeSif(bozo::state::Archive &a, bozo::libs::Libraries &libraries);
     // The game's movies, played natively (runtime/mgp4_movie.cpp).

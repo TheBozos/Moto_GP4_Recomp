@@ -35,6 +35,8 @@ WINDOW="$GAME_BUILD/motogp4$EXE"
 [ -x "$HEADLESS" ] && [ -x "$WINDOW" ] || { echo "missing $HEADLESS or $WINDOW; run scripts/build_runtime.sh"; exit 1; }
 PAD="$OUT/time_trial.pad"
 printf '%s' "$(cat scripts/routes/main_menu.txt),2900:CROSS/8,3000:DOWN/6,3040:DOWN/6,3100:CROSS/8,3500:CROSS/8,3800:CROSS/8,4100:CROSS/8,4400:DOWN/6,4450:CROSS/8,4750:CROSS/8" > "$PAD"
+# The engine writes a default input.ini where there is none: here, not in the player's folder.
+export PS2X_INPUT_CONFIG="$OUT/input.ini"
 export MGP4_BOT_FROM=4900
 
 if [ ! -s "$OUT/trail.line" ]; then
