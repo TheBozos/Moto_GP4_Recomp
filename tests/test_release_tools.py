@@ -542,12 +542,16 @@ class RecompLauncherTests(unittest.TestCase):
         m = self.manifest()
         configs = {c.get('id', 'main'): c for c in m['config']}
         self.assertEqual(configs['main'], {'format': 'ini', 'file': [{'path': '{data}/video.ini'}]})
-        self.assertEqual(set(configs), {'main'})  # the port has no settings file of its own
+        self.assertEqual(set(configs), {'main', 'motogp4'})  # motogp4: the port's own (runtime/mgp4_options.cpp)
+        self.assertEqual(configs['motogp4']['file'], [{'path': '{data}/motogp4.ini'}])
         engine = ROOT / 'BozoEngine' / 'runtime' / 'app' / 'video_settings.cpp'
         if not engine.is_file():
             self.skipTest('BozoEngine not fetched (cmake -P cmake/bozo_engine_fetch.cmake)')
         # video.ini: BozoEngine's writer, keys in [video].
         written = {'main': set(re.findall(r'<< "([a-z_]+) = "', engine.read_text(encoding='utf-8')))}
+        # motogp4.ini: the port's writer, keys without a section.
+        options = (ROOT / 'runtime' / 'mgp4_options.cpp').read_text(encoding='utf-8')
+        written['motogp4'] = set(re.findall(r'<< "([a-z_]+) = "', options))
         ids = [s['id'] for s in m['settings']]
         self.assertEqual(len(ids), len(set(ids)))
         for setting in m['settings']:
