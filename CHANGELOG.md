@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-28
+
 ### Added
 - **"2 + AI" and "3 + AI"**, beside "4 + AI" in the Players list of Split Screen - VS: the same races with AI riders, 21 bikes in all. 2, 3 and 4 are still there, for the players alone. Each row needs as many controllers as it has players.
 
