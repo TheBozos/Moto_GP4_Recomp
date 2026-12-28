@@ -477,6 +477,12 @@ Checked (0.1.0, made from a local test commit, not published):
   s). The rebuilt game (before the fix) draws frames 1100 and 2000 byte-identical to the first build's; a third run with nothing changed skips every step (1 s).
 - Not checked: the launcher's window by hand (its buttons, the progress screen), the update downloaded from GitHub
   (no release published), a .bin/.cue image, a non-ASCII install path, Linux.
+- The update a player saw stop at 0% (0.1.5 to 0.1.6, 2026-12-28), and that left a 0.1.6 launcher over 0.1.5's source:
+  "install" compared the 8,000 files just unpacked with the installed ones, 115 s without a line (Windows' antivirus reads
+  each new file), having replaced the launcher, early in the zip. Killed there, that is the result, every time.
+  apply_update now compares while it unpacks, writes only what changed (41 files) and moves source/release.ini and the
+  launcher last; the archives have the kit first and those two last, for the script of 0.1.6 and before, which installs in
+  that order: killed at the same moment it leaves 0.1.5 whole.
 
 ## Linux build (2026-12-11, WSL Ubuntu 26.04, GCC 15)
 
@@ -547,7 +553,7 @@ Issue 3: a trigger bound to Cross did nothing until half way, then gave full thr
   1 to 255, from 5% of the travel to `trigger_full` % (`motogp4.ini`, 30-100, 100 by default; the MotoGP 4 tab). The
   button counts as pressed past half way, as before (menus). Keys and digital buttons give the full 255.
 
-## 4-player split screen, with AI riders (2026-12-27)
+## Split screen with AI riders (2026-12-27; 2 and 3 players 2026-12-28)
 
 The game's own 4-player race (Split Screen - VS, CMulti4pRaceJob, race mode 10 at 0x4bf250) needed only its controllers:
 the game opens the multitap in controller port 2 (sceMtapPortOpen(1)), so player 1 is port 1 and players 2-4 port 2's
@@ -570,14 +576,32 @@ handler replaces one instruction or lets it run. Without that choice no AI is li
 - The results have room for the four: 0x20e83c ends the last sort at 4 (over 21 it wrote past its array, and the game
   crashed leaving the replay), 0x2474a0-0x2474c4 rank the players among themselves.
 
+The addresses above are the 4-player race's. The 2 and 3-player ones ("2 + AI", "3 + AI") are races of their own (mode 6
+and 9, loader types 6 and 7) with the same code compiled again, so nearly every site has two twins; `kRaces` has what
+differs in their information (from the race: 0x438e0, 0x64d20, 0x86160): the laps, the clock, the players' places. Three
+things were theirs alone:
+
+- The 2-player race sorts as many riders as the race has (0x221e4c-0x222048), in arrays for two: 0x221e48, 0x221ecc and
+  0x221ed0 hand it the players' count instead. Its HUD has two digits already.
+- It keeps the first player's place as the race ends (+444) to know whose the replay is, 0 theirs, else the second's: the
+  bike followed and the controller that quits it. With AI riders ahead no controller did; 0x2220f8, 0x22216c, 0x222bbc
+  and 0x222c94 give the place among the two.
+- With 3 and 4 players the bikes' drawing has a list of its own, 0x32000 bytes (0x1eaaf0). Three views of 21 bikes write
+  0x32140, over the start of the riders' movements behind it (a jump to 0 at 0x132e34), 0x33900 at most over the 17
+  tracks; four, less detailed, 0x1dd80. 0x1eab00 asks for 0x50000.
+
 Checked, hidden runs with four pad scripts: Phakisa MotoGP over 9,500 frames and 125cc, Mugello 250cc; pause, restart
 (the AI sets off again) and quit; a finish forced by setting
 the lap counts (5th, 10th, 11th and 21st: FINISH!, the replay with the whole grid, the results, the menu again); a state
-saved in the race and loaded in a new process ends with the same RAM 1,100 frames later. 3-player races keep the game's
-own grid. The Arcade race and the 2-player Grand Prix end with the RAM they had before the menu's row, but for some 50
+saved in the race and loaded in a new process ends with the same RAM 1,100 frames later. The Arcade race and the 2-player Grand Prix end with the RAM they had before the menu's row, but for some 50
 words the menu left behind, which point at the copied tables. In the menu: the four rows both ways round, back from
 Circuit and after a race (the row stays chosen), then a plain 4 (no AI) or a second race with AI, all five languages,
 and two or three controllers (the row dimmed). Not done: a whole race ridden to its finish, or four people playing.
+
+2 and 3 + AI, 2026-12-28: every track with each of the three (51 races, 10,400 frames each) loads and runs with 21
+riders, the highest block in use ending at 0x1fa3eb0 (track 14, 2 + AI); finishes in either order, the AI before the
+players (results, replay, menu); a state saved at 8000 and loaded ends with the same RAM at 9200. Plain 2, 3 and 4 and the 2-player Grand Prix end with 0.1.6's RAM but for the menu's
+copies and what they leave.
 
 Speed: Mugello's start straight, 21 riders in four views, 100-120 frames a 2 s, was the drawing thread's limit (the VU1
 programs and the GS reader, one after the other). The GS reader now has its own thread behind it (`ReadThread`,
@@ -593,12 +617,12 @@ count, frames, their count}, a frame {list, count}, and each frame lists everyth
 unchanged / recoloured / moved / both, 6 a script (Flash's bytecode, with 32-bit string numbers).
 
 - The Players window is sprite 0xe5a, its cursor 0xe51, its controllers' check 0xe59, which dims the rows of missing
-  players. As 0x1a06c8 hands the movie to its player, the port gives them a fourth row: the lists and the scripts are
-  copied from the movie with the row's entries, the tables that need one more entry are copied whole, and the boxes are
-  the Multiplayer list's (shape 0x182). The copies are at 0x80000-0xfffff, which the game never uses. A movie with other
+  players. As 0x1a06c8 hands the movie to its player, the port gives them three more rows: the lists and the scripts are
+  copied from the movie with the rows' entries, the tables that need more entries are copied whole, and the boxes (shape
+  0x1b6, three of them) are placed a second time, 96 below. The copies are at 0x80000-0xfffff, which the game never uses. A movie with other
   numbers is left alone, and said so on stderr.
 - Scripts and game talk by numbered values: 210 is the number of players, read at 0x1a58b4 and written at 0x1a8530. The
-  row writes 5, kept as 4 and a flag at 0x80000 (so states hold it); only the window, asking by a number of its own
-  (0x5210), reads 5 back.
+  rows write 5 to 7, kept as 2 to 4 and a flag at 0x80000 (so states hold it); only the window, asking by a number of
+  its own (0x5210), reads 5 to 7 back.
 - A label's key ends in the text's number, looked up at 0x131c50; one the list has not ends at 0x131c94, where the row's
   text is given, in the font's numbers: "4 + AI", "4 + IA" (French, Italian, Spanish) or "4 + KI" (German).
