@@ -10,6 +10,7 @@ import subprocess
 import tarfile
 import time
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -332,6 +333,34 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn('done 0.1.1', out.stdout)
             self.assertTrue(os.access(install / 'motogp4-launcher', os.X_OK) or sys.platform == 'win32')
             self.assertEqual((install / 'game/keep.txt').read_bytes(), b'player')
+
+    def test_an_update_stopped_half_way_keeps_the_old_version(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.linux_release(folder)
+            with tarfile.open(path) as tf:  # up to 0.1.6 the archive's order is the order of the update
+                names = [m.name.partition('/')[2] for m in tf.getmembers() if m.isfile()]
+            self.assertEqual(names[-2:], ['source/release.ini', 'motogp4-launcher'])
+            self.assertLess(max(i for i, n in enumerate(names) if n.startswith('kit/')),
+                            min(i for i, n in enumerate(names) if n.startswith('source/')))
+            make_release.write_sha256(str(path))
+            install = Path(folder) / 'install'
+            with tarfile.open(path) as tf:
+                same = 'source/tools/mgp4_build.py'
+                data = tf.extractfile('Moto_GP4_Recomp_Bozo/' + same).read()
+            (install / same).parent.mkdir(parents=True)
+            (install / same).write_bytes(data)
+            os.utime(install / same, (1000000000, 1000000000))
+            order = []
+            argv = ['apply_update.py', '--zip', str(path), '--sha256', str(path) + '.sha256', '--version', '0.1.1',
+                    '--install', str(install), '--keep-zip']
+            real = apply_update.replace
+            with mock.patch.object(sys, 'argv', argv), mock.patch.object(apply_update, 'say'), \
+                    mock.patch.object(apply_update, 'replace', lambda s, d, o: (order.append(d), real(s, d, o))):
+                apply_update.main()
+            order = [os.path.relpath(p, install).replace('\\', '/') for p in order]
+            self.assertEqual(order[-2:], ['source/release.ini', 'motogp4-launcher'])
+            self.assertNotIn(same, order)  # unchanged: left alone, its time too
+            self.assertEqual(os.path.getmtime(install / same), 1000000000)
 
     def test_update_refuses_a_link_in_a_linux_release(self):
         with tempfile.TemporaryDirectory() as folder:

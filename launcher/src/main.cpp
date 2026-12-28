@@ -1263,7 +1263,7 @@ static void drawReady(App &app, float inner)
         else
             std::snprintf(detail, sizeof(detail), "%s",
                           app.updatePhase == "verify"    ? L("Checking the download.", "Vérification du téléchargement.")
-                          : app.updatePhase == "extract" ? L("Unpacking.", "Décompression.")
+                          : app.updatePhase == "extract" ? L("Unpacking: a few minutes on a slow disk.", "Décompression : quelques minutes sur un disque lent.")
                           : app.updatePhase == "install" ? L("Installing.", "Installation.")
                                                          : L("Finishing.", "Finalisation."));
         noteBox(what.c_str(), detail, ui::color::wip, inner);

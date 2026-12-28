@@ -8,7 +8,9 @@
 
 Checks the zip's SHA-256 against the release's .sha256, checks every name in it (one top folder Moto_GP4_Recomp_Bozo/, no
 absolute or parent paths, nothing under build/, game/ or update/, the launcher and source/release.ini of the version
-asked for), extracts it whole to <install>/update/staging, and only then moves its files over the release folder.
+asked for), extracts the files that changed to <install>/update/staging, and only then moves them over the release
+folder: the source's stamp and the launcher last, so that an update stopped half way still shows the version it was,
+and is offered again.
 A file in use (the launcher that started this, the kit's Python running it) is renamed to <name>.mgp4-old first, as
 Windows lets a running program's file be renamed but not replaced; those are listed in update/old_files.txt for the
 launcher to delete at its next start. The player's own folders (build/, game/) and saves (%APPDATA%) are never
@@ -18,7 +20,6 @@ Prints one line per event for the launcher: "step <verify|extract|install|clean>
 "done <version>", or "error <message>" (exit code 1).
 """
 import argparse
-import filecmp
 import hashlib
 import os
 import shutil
@@ -149,6 +150,24 @@ def replace(src, dst, old_files):
     os.replace(src, dst)
 
 
+def same_file(archive, name, size, path):
+    """True when the installed file is already the archive's."""
+    if not os.path.isfile(path) or os.path.getsize(path) != size:
+        return False
+    with archive.open(name) as a, open(path, 'rb') as b:
+        while True:
+            block = a.read(1 << 20)
+            if block != b.read(len(block) or 1):
+                return False
+            if not block:
+                return True
+
+
+def install_order(rel):
+    """The version the launcher shows, and the one it compares the game with, change once the rest is in place."""
+    return 2 if rel in LAUNCHERS.values() else 1 if rel == 'source/release.ini' else 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--zip', required=True)
@@ -176,37 +195,38 @@ def main():
         if shutil.disk_usage(install).free < total + (256 << 20):
             raise UpdateError('not enough free space: %d MB needed' % ((total >> 20) + 256))
         done = 0
+        changed = []
         for name, size, mode, rel in files:
+            done += size
+            # A file the update does not change stays as it is, its time too: a rewritten compiler or header would date
+            # every object file older than its inputs and the next build would compile the whole game again. Found out
+            # here and not once extracted: Windows' antivirus reads each new file, 2 minutes for the kit's 8,000.
+            if same_file(archive, name, size, os.path.join(install, *rel.split('/'))):
+                say('progress', done, total)
+                continue
+            changed.append(rel)
             target = os.path.join(staging, *rel.split('/'))
             os.makedirs(os.path.dirname(target), exist_ok=True)
             with archive.open(name) as src, open(target, 'wb') as dst:
                 shutil.copyfileobj(src, dst, 1 << 20)
             if mode is not None:
                 os.chmod(target, 0o755 if mode & 0o111 else 0o644)
-            done += size
             say('progress', done, total)
     finally:
         archive.close()
 
     # Everything is extracted and checked: only moves on the same disk from here.
     say('step install')
-    old_files = []
-    kept = 0
-    for n, (_name, _size, _mode, rel) in enumerate(files):
-        src, dst = os.path.join(staging, *rel.split('/')), os.path.join(install, *rel.split('/'))
-        # A file the update does not change stays as it is, its time too: a rewritten compiler or header would date
-        # every object file older than its inputs and the next build would compile the whole game again.
-        if os.path.isfile(dst) and os.path.getsize(dst) == os.path.getsize(src) and filecmp.cmp(src, dst, shallow=False):
-            kept += 1
-            continue
-        replace(src, dst, old_files)
-        if n % 200 == 0:
-            say('progress', n, len(files))
-    say('progress', len(files), len(files))
-    say('info', '%d files unchanged, %d replaced' % (kept, len(files) - kept))
-    if old_files:
-        with open(os.path.join(work, 'old_files.txt'), 'a', encoding='utf-8') as f:
-            f.write(''.join(path + '\n' for path in old_files))
+    changed.sort(key=install_order)
+    old_list = os.path.join(work, 'old_files.txt')
+    for n, rel in enumerate(changed, 1):
+        old_files = []
+        replace(os.path.join(staging, *rel.split('/')), os.path.join(install, *rel.split('/')), old_files)
+        if old_files:  # at once: the launcher deletes them even if this stops here
+            with open(old_list, 'a', encoding='utf-8') as f:
+                f.write(''.join(path + '\n' for path in old_files))
+        say('progress', n, len(changed))
+    say('info', '%d files unchanged, %d replaced' % (len(files) - len(changed), len(changed)))
 
     say('step clean')
     remove_tree(staging)

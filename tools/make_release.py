@@ -320,6 +320,16 @@ def url_exists(url):
         return False
 
 
+def archive_order(rel):
+    """The order of an archive's entries: folders, the kit, the rest, the source's stamp, the launcher. Up to 0.1.6 the
+    update script installs in this order after comparing the whole kit in silence for minutes: stopped there, it must
+    not have replaced the launcher yet, or an old game shows the new version."""
+    rel = rel.replace('\\', '/')
+    rank = (0 if not rel or rel.endswith('/') else 1 if rel.startswith('kit/') else 3 if rel == 'source/release.ini' else
+            4 if rel in ('MotoGP 4 Launcher.exe', 'motogp4-launcher') else 2)
+    return rank, rel
+
+
 def zip_dir(folder, zip_path, top, date_time, compress=True):
     """A reproducible zip: entries sorted, every timestamp date_time, fixed permissions; directories as entries."""
     tmp = zip_path + '.part'
@@ -332,7 +342,7 @@ def zip_dir(folder, zip_path, top, date_time, compress=True):
         entries.append((top + '/' + rel_dir, None))
         for n in sorted(names):
             entries.append((top + '/' + rel_dir + n, os.path.join(dirpath, n)))
-    entries.sort(key=lambda e: e[0])
+    entries.sort(key=lambda e: archive_order(e[0][len(top) + 1:]))
     with zipfile.ZipFile(tmp, 'w', method, compresslevel=9 if compress else None) as zf:
         for name, path in entries:
             info = zipfile.ZipInfo(name, date_time)
@@ -1156,7 +1166,7 @@ def tar_dir(folder, path, top, mtime):
         entries.append((rel_dir, dirpath, True))
         for n in sorted(filenames):
             entries.append(((rel_dir + '/' if rel_dir else '') + n, os.path.join(dirpath, n), False))
-    entries.sort(key=lambda e: e[0])
+    entries.sort(key=lambda e: archive_order(e[0] + '/' if e[2] and e[0] else e[0]))
     with open(path, 'wb') as raw, gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0) as gz, \
             tarfile.open(fileobj=gz, mode='w', format=tarfile.PAX_FORMAT) as tf:
         for rel, full, is_dir in entries:
