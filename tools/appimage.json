@@ -4,5 +4,5 @@
   "launcher": "motogp4-launcher",
   "play": "game/play_motogp4.sh",
   "icon": "source/runtime/app/motogp4.ico",
-  "engine_commit": "75489139ff0d7af7507f8e3fbbec667fae245148"
+  "engine_commit": "a7d1aafbcd18ec60fa70a7e318a2b30c64fb3b57"
 }

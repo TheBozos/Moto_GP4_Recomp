@@ -382,6 +382,8 @@ class LinuxBuildTests(unittest.TestCase):
         self.assertEqual(missing, ['ninja', 'FFmpeg (libavutil)', 'X11 or Wayland (x11 or wayland-client)'])
         with patch.object(mgp4_build, 'linux_family', lambda: 'fedora'):
             self.assertIn('sudo dnf install', mgp4_build.linux_missing_message(missing))
+        with patch.object(mgp4_build, 'steamos', lambda: True):
+            self.assertIn('AppImage', mgp4_build.linux_missing_message(missing))
         with patch.object(mgp4_build, 'linux_family', lambda: None):
             self.assertIn('sudo apt install', mgp4_build.linux_missing_message(missing))
 
@@ -590,7 +592,7 @@ class RecompLauncherTests(unittest.TestCase):
         self.assertEqual(prepare['done'], ['{install}/game/built_%s.ini' % version])
         self.assertEqual(mgp4_build.built_stamp_name(), 'built_%s.ini' % version)
         self.assertEqual(start['program'], ['game/' + mgp4_build.GAME_EXE + '.exe', 'game/' + mgp4_build.GAME_EXE])
-        self.assertEqual(set(m['system']), {'windows'})  # Windows first; Linux later
+        self.assertEqual(set(m['system']), {'windows', 'linux'})
         # The game folder holds the prepared ELF (mgp4.elf), the symbol map and disc.iso, not the disc's SLUS_211.59.
         self.assertEqual(start['args'], ['--elf', '{install}/game/mgp4.elf', '--iso', '{install}/game/disc.iso',
                                          '--symbols', '{install}/game/mgp4_symbols.txt'])

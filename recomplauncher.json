@@ -372,6 +372,11 @@
       "graphics": {
         "opengl": "3.3"
       }
+    },
+    "linux": {
+      "graphics": {
+        "opengl": "3.3"
+      }
     }
   }
 }

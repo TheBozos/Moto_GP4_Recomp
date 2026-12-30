@@ -508,7 +508,9 @@ Checked (0.1.0, made from a local test commit, not published):
 - A test build (128 MB, 431 MB unpacked) in an Arch container without compiler or network, as an ordinary user, through
   a FUSE mount, in a folder with a space and an accent: the launcher built the game (stopped at 40 % and resumed), played
   60 s and closed it, exit code 0; `--play` ran a "2 + AI" race of 9,200 frames, 21 riders, in software rendering. The
-  built game asks for glibc 2.28. Not tried: a real Steam Deck, a graphics card on Linux, an update over an older folder.
+  built game asks for glibc 2.28.
+- RecompLauncher unpacks an AppImage and follows the `recomplauncher.json` at its top (BozoEngine PR 458):
+  `tools/check_recomplauncher.py`, from TMB_Recomp, runs its prepare step on the unpacked one. Not tried: a real Steam Deck, a graphics card on Linux, an update over an older folder.
 
 ## Texture packs (2026-12-13)
 

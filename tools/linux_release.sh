@@ -26,6 +26,12 @@ if [ "${1:-}" = --inside ]; then
     /tmp/engine/tools/appimage/toolset.sh /cache/toolset
     python3 /tmp/engine/tools/appimage/appimage.py --release "/tmp/release/Moto_GP4_Recomp-$version-linux.tar.gz" \
         --toolset /cache/toolset --port tools/appimage.json --out /tmp/release --sources
+    # As RecompLauncher takes it: unpacked, never run, its prepare step without the system's compiler.
+    mkdir -p "/tmp/as/Jérôme Games"
+    cd "/tmp/as/Jérôme Games"
+    "/tmp/release/Moto_GP4_Recomp-$version-x86_64.AppImage" --appimage-extract > /dev/null
+    head -c 1048576 /dev/zero > not_a_disc.iso
+    python3 /repo/tools/check_recomplauncher.py squashfs-root not_a_disc.iso
     cd /tmp/release
     for f in "Moto_GP4_Recomp-$version"-{linux.tar.gz,x86_64.AppImage,x86_64.AppImage-sources.tar}; do
         sha256sum -c "$f.sha256"
