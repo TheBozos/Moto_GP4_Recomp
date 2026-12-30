@@ -398,6 +398,40 @@ class LinuxBuildTests(unittest.TestCase):
             self.assertIsNone(build.ffmpeg_root)
             self.assertEqual(args.fetch_cache, str(kit / 'deps'))
 
+    @unittest.skipIf(sys.platform == 'win32', 'the AppImage is for Linux')
+    def test_a_linux_kit_with_a_compiler_uses_it_and_nothing_of_the_players(self):
+        with tempfile.TemporaryDirectory() as folder:
+            kit = Path(folder) / 'kit'
+            (kit / 'deps').mkdir(parents=True)
+            (kit / 'ffmpeg').mkdir()
+            (kit / 'toolchain' / 'bin').mkdir(parents=True)
+            (kit / 'toolchain' / mgp4_build.LINUX_KIT_CMAKE).write_text('')
+            (kit / 'kit_manifest.json').write_text('{"platform": "linux"}')
+            args = SimpleNamespace(out=str(Path(folder) / 'out'), game=None, toolchain=None, fetch_cache=None,
+                                   debug_info=None, kit=str(kit), no_kit=False)
+            with patch.dict(mgp4_build.os.environ, {'CXXFLAGS': '-O0', 'CPATH': '/x', 'PKG_CONFIG_PATH': '/y'}):
+                build = mgp4_build.Build(args)
+            self.assertEqual(build.linux_kit, str(kit / 'toolchain'))
+            self.assertEqual(args.toolchain, build.linux_kit)
+            self.assertEqual(build.ffmpeg_root, str(kit / 'ffmpeg'))
+            for name in ('CXXFLAGS', 'CPATH', 'PKG_CONFIG_PATH'):
+                self.assertNotIn(name, build.env)
+
+    def test_the_newest_glibc_a_launcher_asks_for(self):
+        self.assertEqual(make_release.newest_glibc(b'\x7fELF\0GLIBC_2.9\0GLIBC_2.35\0GLIBC_2.4\0GLIBCXX_3.4.30\0'), (2, 35))
+        self.assertEqual(make_release.newest_glibc(b'\x7fELF'), (0, 0))
+
+    def test_the_appimage_goes_with_its_sources(self):
+        with tempfile.TemporaryDirectory() as folder:
+            release = make_release.Release.__new__(make_release.Release)
+            release.out, release.version = folder, '9.9.9'
+            self.assertIsNone(release.appimage())
+            path = Path(folder) / make_release.appimage_name('9.9.9')
+            path.write_bytes(b'x')
+            make_release.write_sha256(str(path))
+            self.assertEqual(release.appimage(), str(path))
+            self.assertIn('--play', '\n'.join(make_release.appimage_download_lines(path.name, '0' * 64)))
+
 
 class DiscBuildTests(unittest.TestCase):
     @classmethod

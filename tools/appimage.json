@@ -1,0 +1,8 @@
+{
+  "name": "Moto_GP4_Recomp",
+  "title": "MotoGP 4",
+  "launcher": "motogp4-launcher",
+  "play": "game/play_motogp4.sh",
+  "icon": "source/runtime/app/motogp4.ico",
+  "engine_commit": "7288dd4ce16c572b2ef7b60898e51aec1a379be5"
+}
