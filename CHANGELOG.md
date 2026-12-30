@@ -4,6 +4,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-30
+
 ### Added
 - **An AppImage for the Steam Deck** and other Linux systems, `Moto_GP4_Recomp-<version>-x86_64.AppImage`: the Linux version with the compiler and everything else the build needs inside, so nothing has to be installed. It unpacks beside itself once, then opens the launcher; with `--play` it starts the game, for Steam's Gaming Mode. After an AppImage of VP2S by SylphiaWindy. Not tried on a real Steam Deck yet.
 
