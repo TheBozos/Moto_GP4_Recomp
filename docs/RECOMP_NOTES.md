@@ -498,6 +498,18 @@ Checked (0.1.0, made from a local test commit, not published):
   build --game game --jobs 8` built the game in 339 s, and `game/play_motogp4.sh` played the intro movie (FFmpeg)
   and the demo with its riders, 60 frames a second on Mesa's llvmpipe (hidden).
 
+### The AppImage (2026-12-30)
+
+- `tools/linux_release.sh` makes both Linux downloads in an Ubuntu 22.04 container; BozoEngine's `tools/appimage` (its
+  docs/appimage.md) adds the compiler set, Python and FFmpeg. As TMB_Recomp does it. The port's part: `tools/appimage.json`,
+  `kit/toolchain` in `tools/mgp4_build.py` (`use_linux_kit`) and in the launcher.
+- The launcher of 0.1.2 to 0.1.7 was built in WSL on Ubuntu 26.04; 0.1.7's asks for glibc 2.43, which few systems have.
+  make_release now refuses one over 2.39.
+- A test build (128 MB, 431 MB unpacked) in an Arch container without compiler or network, as an ordinary user, through
+  a FUSE mount, in a folder with a space and an accent: the launcher built the game (stopped at 40 % and resumed), played
+  60 s and closed it, exit code 0; `--play` ran a "2 + AI" race of 9,200 frames, 21 riders, in software rendering. The
+  built game asks for glibc 2.28. Not tried: a real Steam Deck, a graphics card on Linux, an update over an older folder.
+
 ## Texture packs (2026-12-13)
 
 - The GS reader marks each texture it decodes as the game's art (`Texture::asset`) and hands it to the engine's

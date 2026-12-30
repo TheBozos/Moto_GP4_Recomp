@@ -64,6 +64,12 @@ Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own to
 3. Select your disc image of the North American release (`SLUS-21159`: a .iso, or a .bin with its .cue), **Prepare
    the game** (once: the game is built on your PC from your disc with the bundled tools, offline), then **Play**.
 
+**Steam Deck, or Linux without installing packages.** Download `Moto_GP4_Recomp-<version>-x86_64.AppImage` instead (from
+0.1.8): the Linux version with the compiler and every library the build needs inside. Put it in a folder with about 10 GB
+free (on a Steam Deck, in Desktop Mode), make it executable (`chmod +x`, or its Properties) and open it: it unpacks
+`Moto_GP4_Recomp_Bozo/` beside itself, once, and starts the launcher. For Gaming Mode, add the AppImage to Steam as a
+non-Steam game with `--play` as its launch options. Not tried on a real Steam Deck yet.
+
 Nothing of the game is in the download. Saves (the memory cards) and settings stay in `%APPDATA%\Moto_GP4_Recomp`.
 The launcher offers updates (`tools/apply_update.py` installs them over the release folder; the game is then rebuilt).
 [RecompLauncher](https://recomplauncher.com) can install the download too (`recomplauncher.json`).

@@ -5,6 +5,9 @@
 2. Run the route bot (`scripts/route_time_trial.sh`) and `python -I tests/test_release_tools.py`. Keep logs outside tracked source.
 3. Build through the shared bench lock (`scripts/bench_run.sh`). Run `tools/make_release.py --version VERSION --kit KIT --out OUT --with-sources`.
    This exports committed source and builds the static launcher with the pinned offline kit.
+   Before it, `tools/linux_release.sh VERSION KIT OUT` (Docker) makes the Linux archive, the AppImage and the AppImage's
+   sources in the same OUT, so that the notes and the draft have them. Try the AppImage in a container without a
+   compiler: it unpacks, builds from the disc, plays, and `--play` starts the game.
 4. Verify the player ZIP with `--verify-zip`, verify both SHA-256 files, and inspect licences and corresponding sources.
    No executable from the game, sound module, disc archive (`MOTOGP.DAT`, `GP4MOVIE.BIN`...), save or generated game
    source may be shipped.

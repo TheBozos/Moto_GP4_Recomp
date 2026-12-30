@@ -1564,7 +1564,7 @@ by The Bozos (boubou666 & Arzaroth)
 What this is
   A native PC version of MotoGP 4 (PS2), built on your own PC from YOUR OWN disc.
   Nothing of the game is in this download: no game files, no code taken from the game.
-  Requires a 64-bit Linux with X11 or Wayland, OpenGL 3.3, and an AVX2 and FMA capable CPU.
+  Requires a 64-bit Linux (glibc 2.35 or newer) with X11 or Wayland, OpenGL 3.3, and an AVX2 and FMA capable CPU.
   You need a disc image of the North American release (SLUS-21159): a .iso, or a .bin with its .cue.
   Other releases are not supported.
 

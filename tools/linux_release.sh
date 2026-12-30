@@ -46,6 +46,6 @@ RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --
     libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev libgles-dev libpipewire-0.3-dev libpulse-dev \
     libasound2-dev libudev-dev libdbus-1-dev && rm -rf /var/lib/apt/lists/*
 DOCKERFILE
-exec docker run --rm --cpus "${JOBS:-8}" -e JOBS="${JOBS:-8}" -v "$(folder "$(dirname "$0")/.."):/repo:ro" -v "$(folder "$kit"):/kit:ro" \
+exec docker run --rm -m 6g --memory-swap 7g --cpus "${JOBS:-8}" -e JOBS="${JOBS:-8}" -v "$(folder "$(dirname "$0")/.."):/repo:ro" -v "$(folder "$kit"):/kit:ro" \
     -v "$(folder "$out"):/out" -v mgp4-appimage:/cache mgp4-linux-release \
     bash /repo/tools/linux_release.sh --inside "$version" "$@"
